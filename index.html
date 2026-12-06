@@ -176,7 +176,7 @@
       <div><label id="lbl_ct_MaBN">Mã bệnh nhân <span class="req condreq hidden">*</span></label><input type="text" id="ct_MaBN"></div>
 
       <!-- nhóm Can thiệp / Hội chẩn -->
-      <div id="g_LoaiCanThiep" class="hidden"><label id="lbl_ct_LoaiCanThiep">Loại can thiệp/hội chẩn <span class="req condreq hidden">*</span></label><select id="ct_LoaiCanThiep"></select></div>
+      <div id="g_LoaiCanThiep" class="hidden"><label id="lbl_ct_LoaiCanThiep">Loại can thiệp/hội chẩn <span class="req condreq hidden">*</span> <span id="ct_LoaiCanThiep_goi" style="color:#8c959f"></span></label><select id="ct_LoaiCanThiep"></select><div class="chips" id="ct_LoaiCanThiep_chips" style="margin:8px 0 0"></div></div>
       <div id="g_PhanLoai" class="hidden"><label>Phân loại can thiệp</label><select id="ct_PhanLoaiCanThiep"></select></div>
       <div id="g_KetQua" class="hidden"><label id="lbl_ct_KetQuaCanThiep">Kết quả can thiệp/hội chẩn <span class="req condreq hidden">*</span></label><select id="ct_KetQuaCanThiep"></select></div>
 
@@ -212,7 +212,7 @@
         <div class="chips" id="hd_chips" style="margin:8px 0 0"></div>
       </div>
       <div><label>Loại công việc <span class="req">*</span></label><select id="hd_LoaiCongViec"></select></div>
-      <div><label>Khoa <span class="req">*</span></label><select id="hd_Khoa"></select></div>
+      <div><label>Khoa <span class="req">*</span> <span style="color:#8c959f">(chọn nhiều)</span></label><select id="hd_Khoa"></select><div class="chips" id="hd_Khoa_chips" style="margin:8px 0 0"></div></div>
       <div><label>Giờ bắt đầu</label><input type="time" id="hd_BatDau"></div>
       <div><label>Thời gian (giờ)</label><input type="number" id="hd_ThoiGian" step="0.25" min="0" placeholder="VD: 1.5"></div>
       <div class="full"><label>Chi tiết công việc</label><textarea id="hd_ChiTietCongViec" rows="2"></textarea></div>
@@ -232,6 +232,7 @@
   <!-- ===== MÀN RÀ SOÁT CHÉO (NỘI TRÚ) ===== -->
   <div id="screen-rasoat" class="card hidden">
     <div class="head"><div class="ic">&#128269;</div><div><h2>Rà soát chéo</h2><p>Nội trú &mdash; dược sĩ rà soát lại hồ sơ của dược sĩ khác</p></div></div>
+    <div class="editbar" id="rs_editbar"><span id="rs_editTxt"></span><button onclick="resetRS()">Huỷ sửa</button></div>
     <div class="grid">
       <div><label>Ngày <span class="req">*</span></label><input type="date" id="rs_Ngay"></div>
       <div><label>Dược sĩ rà soát <span class="req">*</span></label><select id="rs_DSRaSoat"></select></div>
@@ -452,8 +453,10 @@ google.script.run.withSuccessHandler(function(dm){
   var coKD = dsKhoaHD.some(function(k){ return k.normalize('NFC').toLowerCase()==='khoa dược'; });
   if(!coKD) dsKhoaHD.unshift('Khoa Dược');      // luôn có "Khoa Dược" để chọn khi làm tại khoa (không tính giờ đi khoa)
   fillSel('hd_Khoa', dsKhoaHD, true);
+  multiInit('hd_Khoa', '-- Thêm khoa --');
   fillSel('ct_KetQuaCanThiep', dm.ketQua, true);
   fillSel('ct_LoaiCanThiep', dm.noiDung, true);
+  multiInit('ct_LoaiCanThiep', '-- Thêm loại --');
   fillSel('ct_PhanLoaiCanThiep', dm.phanLoai, true);
   fillSel('ct_LoaiThongTinThuoc', dm.ttThuoc, true);
   var p=document.getElementById('ct_duocsiPick');
@@ -525,6 +528,32 @@ function fillSel(id,arr,blank){ var s=document.getElementById(id); s.innerHTML='
 function fillDatalist(id,arr){ var dl=document.getElementById(id); dl.innerHTML=''; (arr||[]).forEach(function(v){var o=document.createElement('option');o.value=v;dl.appendChild(o);}); }
 function val(id){ return document.getElementById(id).value.trim(); }
 
+// ---- Ô CHỌN NHIỀU dạng thẻ (Loại can thiệp, Khoa hoạt động). Lưu vào sheet ngăn cách bằng "; " ----
+var MULTI={};
+function multiInit(id, nhan){
+  MULTI[id]=[]; var s=document.getElementById(id);
+  if(s.options[0]) s.options[0].textContent=nhan;
+  s.onchange=function(){ multiThem(id, s.value); s.value=''; };
+}
+function multiToiDa(id){ return (id==='ct_LoaiCanThiep' && val('ct_LoaiCongViec')!=='Can thiệp DLS') ? 1 : 0; }   // Hội chẩn: 1 loại
+function laKhoaDuoc(v){ return String(v).normalize('NFC').toLowerCase()==='khoa dược'; }
+function multiThem(id, v){
+  if(!v || MULTI[id].indexOf(v)>=0) return;
+  if(multiToiDa(id)===1) MULTI[id]=[v];
+  else if(id==='hd_Khoa'){   // "Khoa Dược" không đi chung với khoa lâm sàng (để tính giờ đi khoa cho đúng)
+    if(laKhoaDuoc(v)) MULTI[id]=[v];
+    else { MULTI[id]=MULTI[id].filter(function(x){ return !laKhoaDuoc(x); }); MULTI[id].push(v); }
+  } else MULTI[id].push(v);
+  multiVe(id);
+}
+function multiBo(id, i){ MULTI[id].splice(i,1); multiVe(id); }
+function multiVe(id){
+  document.getElementById(id+'_chips').innerHTML = MULTI[id].map(function(v,i){
+    return '<span class="chip">'+esc(v)+' <b onclick="multiBo(\''+id+'\','+i+')">&times;</b></span>'; }).join('');
+}
+function multiVal(id){ return (MULTI[id]||[]).join('; '); }
+function multiSet(id, str){ MULTI[id] = String(str||'').split(/\s*;\s*/).filter(String); multiVe(id); }
+
 function showScreen(name){
   if(!duocXem(name)) name='canthiep';
   ['canthiep','hoatdong','rasoat','radon','tuvan','chamcong','sobn','sodon','baocao'].forEach(function(s){
@@ -579,7 +608,8 @@ function suaCT(id){
   chosenCT=chonDS(r.MaNS); renderCT();
   setSel('ct_LoaiCongViec', r.LoaiCongViec); updateCTFields();
   ['TenNVYT','TenBN','MaBN','ThuocLienQuan','NoiDungChiTiet'].forEach(function(k){ document.getElementById('ct_'+k).value=r[k]||''; });
-  ['Khoa','LoaiCanThiep','PhanLoaiCanThiep','KetQuaCanThiep','LoaiThongTinThuoc'].forEach(function(k){ setSel('ct_'+k, r[k]); });
+  ['Khoa','PhanLoaiCanThiep','KetQuaCanThiep','LoaiThongTinThuoc'].forEach(function(k){ setSel('ct_'+k, r[k]); });
+  multiSet('ct_LoaiCanThiep', r.LoaiCanThiep);
   document.getElementById('ct_editTxt').innerHTML='Đang sửa bản ghi <b>'+esc(r.ID)+'</b> ngày '+r.Ngay+' — sửa xong bấm <b>Cập nhật</b>.';
   document.getElementById('ct_editbar').classList.add('on');
   document.getElementById('ct_saveBtn').textContent='Cập nhật';
@@ -614,7 +644,7 @@ function suaHD(id){
   document.getElementById('hd_Ngay').value=r.Ngay;
   chosenHD=chonDS(r.MaNS); renderHD();
   setSel('hd_LoaiCongViec', r.LoaiCongViec);
-  setSel('hd_Khoa', r.Khoa);
+  multiSet('hd_Khoa', r.Khoa);
   ['BatDau','ThoiGian','ChiTietCongViec'].forEach(function(k){ document.getElementById('hd_'+k).value=r[k]||''; });
   document.getElementById('hd_editTxt').innerHTML='Đang sửa bản ghi <b>'+esc(r.ID)+'</b> ngày '+r.Ngay+' — sửa xong bấm <b>Cập nhật</b>.';
   document.getElementById('hd_editbar').classList.add('on');
@@ -748,7 +778,7 @@ function xoaTV(id, btn){
 }
 
 // ---- Màn Rà soát chéo ----
-var rsDaTai=false, rsBNTay=false;   // rsBNTay = người dùng đã tự gõ Số BN -> không tự đếm đè lên
+var rsDaTai=false, rsBNTay=false, rsList=[], rsSua=null;   // rsBNTay = người dùng đã tự gõ Số BN -> không tự đếm đè lên
 var RS_COT=['TenBN','MaBN','NoiDung'];
 
 // Bảng nhập chi tiết (kiểu Excel): STT tự chạy | Họ tên BN | Mã BN | Nội dung
@@ -805,31 +835,66 @@ function saveRS(){
   if(!val('rs_Khoa'))return err(m,'Vui lòng chọn Khoa rà soát');
   if(val('rs_SoBN')==='')return err(m,'Vui lòng nhập Số BN rà soát');
   if(val('rs_SoVanDe')==='')return err(m,'Vui lòng nhập Số vấn đề phát hiện (không có thì nhập 0)');
-  var form={ Ngay:val('rs_Ngay'), DS_RaSoat:val('rs_DSRaSoat'), DS_DuocRaSoat:val('rs_DSDuocRaSoat'), Khoa:val('rs_Khoa'), SoBN:val('rs_SoBN'), SoVanDe:val('rs_SoVanDe'), ChiTiet:rsGhepChiTiet() };
-  var btn=document.getElementById('rs_saveBtn'); btn.disabled=true; btn.textContent='Đang lưu...';
-  google.script.run.withSuccessHandler(function(res){
-    btn.disabled=false; btn.textContent='Lưu'; res.ok?ok(m,res.msg):err(m,res.msg);
+  var form={ Ngay:val('rs_Ngay'), DS_RaSoat:val('rs_DSRaSoat'), DS_DuocRaSoat:val('rs_DSDuocRaSoat'), Khoa:val('rs_Khoa'), SoBN:val('rs_SoBN'), SoVanDe:val('rs_SoVanDe'), ChiTiet:rsGhepChiTiet(), ChiTietJSON:JSON.stringify(rsCacDong()) };
+  var btn=document.getElementById('rs_saveBtn'), nhan=btn.textContent; btn.disabled=true; btn.textContent='Đang lưu...';
+  var r=google.script.run.withSuccessHandler(function(res){
+    btn.disabled=false; btn.textContent=nhan; res.ok?ok(m,res.msg):err(m,res.msg);
     if(res.ok){ resetRS(true); document.getElementById('rs_thang').value=form.Ngay.slice(0,7); loadRS(); }
-  }).withFailureHandler(function(e){ btn.disabled=false; btn.textContent='Lưu'; err(m,'Lỗi: '+e.message); }).rsc_luu(form);
+  }).withFailureHandler(function(e){ btn.disabled=false; btn.textContent=nhan; err(m,'Lỗi: '+e.message); });
+  if(rsSua) r.rsc_sua(rsSua.id, form); else r.rsc_luu(form);
 }
-function resetRS(keep){ ['rs_DSRaSoat','rs_DSDuocRaSoat','rs_Khoa','rs_SoBN','rs_SoVanDe'].forEach(function(i){document.getElementById(i).value='';}); rsBNTay=false; rsKhoiTao(); rsTyLe(); if(!keep){document.getElementById('rs_msg').className='msg'; document.getElementById('rs_Ngay').value=today();} }
+function resetRS(keep){ ['rs_DSRaSoat','rs_DSDuocRaSoat','rs_Khoa','rs_SoBN','rs_SoVanDe'].forEach(function(i){document.getElementById(i).value='';}); rsBNTay=false; rsKhoiTao(); rsTyLe(); if(rsThoatSua()){ document.getElementById('rs_Ngay').value=today(); if(rsList.length) loadRS(); } if(!keep){document.getElementById('rs_msg').className='msg'; document.getElementById('rs_Ngay').value=today();} }
 function loadRS(){
   rsDaTai=true;
   var a=document.getElementById('rs_area'); a.innerHTML='<p style="color:#656d76">Đang tải...</p>';
   google.script.run.withSuccessHandler(function(rows){
+    rsList=rows||[];
     if(!rows||!rows.length){ a.innerHTML='<p style="color:#656d76">Chưa có lượt rà soát nào trong tháng này.</p>'; return; }
-    var h='<div style="overflow-x:auto"><table><thead><tr><th>Ngày</th><th>DS rà soát</th><th>DS được rà soát</th><th>Khoa</th><th class="num">Số BN</th><th class="num">Số vấn đề</th><th class="num">% vấn đề</th><th>Chi tiết vấn đề</th><th class="num">'+(QUYEN==='full'?'Xóa':'')+'</th></tr></thead><tbody>';
+    var h='<div style="overflow-x:auto"><table><thead><tr><th>Ngày</th><th>DS rà soát</th><th>DS được rà soát</th><th>Khoa</th><th class="num">Số BN</th><th class="num">Số vấn đề</th><th class="num">% vấn đề</th><th>Chi tiết vấn đề</th><th class="num"></th></tr></thead><tbody>';
     var tongBN=0, tongVD=0;
     rows.forEach(function(r){
       tongBN+=r.soBN||0; tongVD+=r.soVanDe||0;
-      h+='<tr id="rsRow_'+r.id+'"><td style="white-space:nowrap">'+r.ngay+'</td><td>'+esc(dsTen(r.dsRaSoat))+'</td><td>'+esc(dsTen(r.dsDuocRaSoat))+'</td><td>'+esc(r.khoa||'')+'</td><td class="num">'+(r.soBN||0)+'</td><td class="num">'+(r.soVanDe||0)+'</td><td class="num">'+pct(r.soVanDe,r.soBN)+'</td>'+
+      var dangSua = rsSua && rsSua.id===r.id;
+      h+='<tr id="rsRow_'+r.id+'"'+(dangSua?' style="background:#fff8c5"':'')+'><td style="white-space:nowrap">'+r.ngay+'</td><td>'+esc(dsTen(r.dsRaSoat))+'</td><td>'+esc(dsTen(r.dsDuocRaSoat))+'</td><td>'+esc(r.khoa||'')+'</td><td class="num">'+(r.soBN||0)+'</td><td class="num">'+(r.soVanDe||0)+'</td><td class="num">'+pct(r.soVanDe,r.soBN)+'</td>'+
          '<td style="white-space:pre-line">'+esc(r.chiTiet)+'</td>'+
-         '<td class="num">'+(QUYEN!=='full'?'':'<button style="padding:4px 10px;font-size:14px;color:#cf222e;border-color:#cf222e" onclick="xoaRS(\''+r.id+'\',\''+r.ngay+'\',this)">Xóa</button>')+'</td></tr>';
+         '<td class="num" style="white-space:nowrap">'+(QUYEN!=='full'?'':'<button class="sua" style="padding:4px 10px;font-size:14px" onclick="suaRS(\''+r.id+'\')"'+(dangSua?' disabled':'')+'>'+(dangSua?'Đang sửa':'Sửa')+'</button> '+
+         '<button style="padding:4px 10px;font-size:14px;color:#cf222e;border-color:#cf222e" onclick="xoaRS(\''+r.id+'\',\''+r.ngay+'\',this)">Xóa</button>')+'</td></tr>';
     });
     h+='<tr style="font-weight:700;background:#f6f8fa"><td colspan="4">Tổng: '+rows.length+' lượt rà soát</td><td class="num">'+tongBN+'</td><td class="num">'+tongVD+'</td><td class="num">'+pct(tongVD,tongBN)+'</td><td colspan="2"></td></tr>';
     a.innerHTML=h+'</tbody></table></div>';
   }).withFailureHandler(function(e){ a.innerHTML='<p style="color:#cf222e">Lỗi: '+e.message+'</p>'; }).rsc_danhSach(val('rs_thang'));
 }
+// Nạp 1 lượt rà soát lên form để sửa
+function suaRS(id){
+  var r=rsList.find(function(x){ return x.id===id; }); if(!r) return;
+  resetRS(true); rsSua=r;
+  document.getElementById('rs_Ngay').value=r.ngay;
+  document.getElementById('rs_DSRaSoat').value=r.dsRaSoat; document.getElementById('rs_DSDuocRaSoat').value=r.dsDuocRaSoat;
+  setSel('rs_Khoa', r.khoa);
+  // bảng chi tiết: ưu tiên dữ liệu gốc (ChiTietJSON); bản ghi cũ thì tách lại từ chuỗi "Tên - Mã - Nội dung"
+  var dong=[]; try{ dong=JSON.parse(r.chiTietJson||'[]'); }catch(e){ dong=[]; }
+  if(!dong.length && r.chiTiet) dong=rsTachChuoi(r.chiTiet);
+  document.getElementById('rs_body').innerHTML=''; rsThem(Math.max(5, dong.length+1));
+  var trs=document.querySelectorAll('#rs_body tr');
+  dong.forEach(function(d,i){ RS_COT.forEach(function(c){ var el=trs[i].querySelector('[data-c="'+c+'"]'); el.value=d[c]||''; if(el.tagName==='TEXTAREA') rdCao(el); }); });
+  document.getElementById('rs_SoBN').value=r.soBN; rsBNTay=true;          // giữ số BN đã lưu
+  document.getElementById('rs_SoVanDe').value=r.soVanDe; rsTyLe();
+  document.getElementById('rs_editTxt').innerHTML='Đang sửa lượt rà soát <b>'+esc(r.id)+'</b> ngày '+r.ngay+' — sửa xong bấm <b>Cập nhật</b>.';
+  document.getElementById('rs_editbar').classList.add('on');
+  document.getElementById('rs_saveBtn').textContent='Cập nhật';
+  loadRS(); window.scrollTo({top:0,behavior:'smooth'});
+}
+function rsTachChuoi(txt){   // "Tên - Mã - Nội dung" -> {TenBN, MaBN, NoiDung}
+  var laMa=function(x){ return /^[A-Za-z0-9_.\/-]+$/.test(x) && /\d/.test(x); };
+  return String(txt).split('\n').map(function(l){ return l.trim(); }).filter(String).map(function(l){
+    var p=l.split(' - ');
+    if(p.length>=3) return { TenBN:p[0], MaBN:p[1], NoiDung:p.slice(2).join(' - ') };
+    if(p.length===2) return laMa(p[1]) ? { TenBN:p[0], MaBN:p[1], NoiDung:'' } : { TenBN:p[0], MaBN:'', NoiDung:p[1] };
+    return laMa(p[0]) ? { TenBN:'', MaBN:p[0], NoiDung:'' } : { TenBN:p[0], MaBN:'', NoiDung:'' };
+  });
+}
+function rsThoatSua(){ var co=!!rsSua; rsSua=null; document.getElementById('rs_editbar').classList.remove('on'); document.getElementById('rs_saveBtn').textContent='Lưu'; return co; }
+
 function xoaRS(id, ngay, btn){
   if(!confirm('Xóa lượt rà soát chéo ngày '+ngay+'? Không hoàn tác được.')) return;
   var m=document.getElementById('rs_msg'); btn.disabled=true; btn.textContent='Đang xóa...';
@@ -862,6 +927,9 @@ function updateCTFields(){
   show('g_TTThuoc', isTT || isTTNT);
   // dấu bắt buộc
   star('lbl_ct_LoaiCanThiep', isCT);
+  // Can thiệp DLS: chọn nhiều loại; Hội chẩn: chỉ 1 loại
+  document.getElementById('ct_LoaiCanThiep_goi').textContent = (lcv==='Can thiệp DLS') ? '(chọn nhiều)' : '';
+  if(MULTI.ct_LoaiCanThiep && lcv!=='Can thiệp DLS' && MULTI.ct_LoaiCanThiep.length>1){ MULTI.ct_LoaiCanThiep=MULTI.ct_LoaiCanThiep.slice(0,1); multiVe('ct_LoaiCanThiep'); }
   star('lbl_ct_KetQuaCanThiep', isCT);
   star('lbl_ct_LoaiThongTinThuoc', isTT);
   star('lbl_ct_NoiDungChiTiet', isCT); // nội dung bắt buộc khi CT/Hội chẩn
@@ -879,7 +947,7 @@ function saveCT(){
   if(!lcv){return err(m,'Vui lòng chọn Loại công việc');}
   var isCT=(lcv==='Can thiệp DLS'||lcv==='Hội chẩn DLS'), isTT=(lcv==='Thông tin thuốc');
   if(isCT){
-    if(!val('ct_LoaiCanThiep'))return err(m,'Cần chọn Loại can thiệp/hội chẩn');
+    if(!multiVal('ct_LoaiCanThiep'))return err(m,'Cần chọn Loại can thiệp/hội chẩn');
     if(!val('ct_NoiDungChiTiet'))return err(m,'Cần nhập Nội dung chi tiết');
     if(!val('ct_KetQuaCanThiep'))return err(m,'Cần chọn Kết quả can thiệp/hội chẩn');
   }
@@ -891,7 +959,7 @@ function saveCT(){
 
   var form={ Ngay:val('ct_Ngay'), MaNS:chosenCT.map(function(d){return d.ma;}), LoaiCongViec:lcv,
     Khoa:val('ct_Khoa'), TenNVYT:val('ct_TenNVYT'), TenBN:val('ct_TenBN'), MaBN:val('ct_MaBN'),
-    ThuocLienQuan:val('ct_ThuocLienQuan'), LoaiCanThiep:val('ct_LoaiCanThiep'),
+    ThuocLienQuan:val('ct_ThuocLienQuan'), LoaiCanThiep:multiVal('ct_LoaiCanThiep'),
     PhanLoaiCanThiep:(lcv==='Can thiệp DLS'?val('ct_PhanLoaiCanThiep'):''), LoaiThongTinThuoc:val('ct_LoaiThongTinThuoc'),
     NoiDungChiTiet:val('ct_NoiDungChiTiet'), KetQuaCanThiep:val('ct_KetQuaCanThiep') };
   var btn=document.getElementById('ct_saveBtn'), nhan=btn.textContent; btn.disabled=true; btn.textContent='Đang lưu...';
@@ -899,7 +967,7 @@ function saveCT(){
     .withFailureHandler(function(e){ btn.disabled=false; btn.textContent=nhan; err(m,'Lỗi: '+e.message); });
   if(ctSua) r.sd_suaCanThiep(ctSua.ID, ctSua.nguon, form); else r.luuCanThiep(form);
 }
-function resetCT(keep){ ['ct_TenBN','ct_MaBN','ct_TenNVYT','ct_ThuocLienQuan','ct_NoiDungChiTiet'].forEach(function(i){document.getElementById(i).value='';}); ['ct_LoaiCongViec','ct_Khoa','ct_KetQuaCanThiep','ct_LoaiCanThiep','ct_PhanLoaiCanThiep','ct_LoaiThongTinThuoc'].forEach(function(i){document.getElementById(i).value='';}); chosenCT=[]; renderCT(); updateCTFields(); ctThoatSua(); if(!keep){var m=document.getElementById('ct_msg');m.className='msg';} }
+function resetCT(keep){ ['ct_TenBN','ct_MaBN','ct_TenNVYT','ct_ThuocLienQuan','ct_NoiDungChiTiet'].forEach(function(i){document.getElementById(i).value='';}); ['ct_LoaiCongViec','ct_Khoa','ct_KetQuaCanThiep','ct_LoaiCanThiep','ct_PhanLoaiCanThiep','ct_LoaiThongTinThuoc'].forEach(function(i){document.getElementById(i).value='';}); multiSet('ct_LoaiCanThiep',''); chosenCT=[]; renderCT(); updateCTFields(); ctThoatSua(); if(!keep){var m=document.getElementById('ct_msg');m.className='msg';} }
 
 // ---- Màn 2 ----
 function saveHD(){
@@ -907,15 +975,15 @@ function saveHD(){
   if(!val('hd_Ngay'))return err(m,'Vui lòng chọn Ngày');
   if(chosenHD.length===0)return err(m,'Vui lòng chọn ít nhất 1 Dược sĩ');
   if(!val('hd_LoaiCongViec'))return err(m,'Vui lòng chọn Loại công việc');
-  if(!val('hd_Khoa'))return err(m,'Vui lòng chọn Khoa (chọn "Khoa Dược" nếu làm tại khoa — sẽ không tính giờ đi khoa)');
+  if(!multiVal('hd_Khoa'))return err(m,'Vui lòng chọn Khoa (chọn "Khoa Dược" nếu làm tại khoa — sẽ không tính giờ đi khoa)');
   var form={ Ngay:val('hd_Ngay'), MaNS:chosenHD.map(function(d){return d.ma;}).join(', '), LoaiCongViec:val('hd_LoaiCongViec'),
-    Khoa:val('hd_Khoa'), BatDau:val('hd_BatDau'), ThoiGian:val('hd_ThoiGian'), ChiTietCongViec:val('hd_ChiTietCongViec') };
+    Khoa:multiVal('hd_Khoa'), BatDau:val('hd_BatDau'), ThoiGian:val('hd_ThoiGian'), ChiTietCongViec:val('hd_ChiTietCongViec') };
   var btn=document.getElementById('hd_saveBtn'), nhan=btn.textContent; btn.disabled=true; btn.textContent='Đang lưu...';
   var r=google.script.run.withSuccessHandler(function(res){ btn.disabled=false; btn.textContent=nhan; res.ok?ok(m,res.msg):err(m,res.msg); if(res.ok){ resetHD(true); document.getElementById('hd_thang').value=form.Ngay.slice(0,7); loadHDList(); } })
     .withFailureHandler(function(e){ btn.disabled=false; btn.textContent=nhan; err(m,'Lỗi: '+e.message); });
   if(hdSua) r.sd_suaHoatDong(hdSua.ID, form); else r.luuHoatDong(form);
 }
-function resetHD(keep){ ['hd_BatDau','hd_ThoiGian','hd_ChiTietCongViec'].forEach(function(i){document.getElementById(i).value='';}); ['hd_LoaiCongViec','hd_Khoa'].forEach(function(i){document.getElementById(i).value='';}); chosenHD=[]; renderHD(); hdThoatSua(); if(!keep){var m=document.getElementById('hd_msg');m.className='msg';} }
+function resetHD(keep){ ['hd_BatDau','hd_ThoiGian','hd_ChiTietCongViec'].forEach(function(i){document.getElementById(i).value='';}); ['hd_LoaiCongViec','hd_Khoa'].forEach(function(i){document.getElementById(i).value='';}); multiSet('hd_Khoa',''); chosenHD=[]; renderHD(); hdThoatSua(); if(!keep){var m=document.getElementById('hd_msg');m.className='msg';} }
 
 // ---- Màn Rà đơn ngoại trú (bảng nhập kiểu Google Sheet) ----
 var RD_DRP=[], RD_CK=[];
