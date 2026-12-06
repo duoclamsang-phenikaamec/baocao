@@ -75,7 +75,7 @@
   .hidden { display:none !important; }
   /* Quyền NỘI TRÚ: ẩn nhóm Tủ trực, cột phải (Ngoại trú, Báo cáo), danh sách Hoạt động */
   /* Mã CHỈ XEM: ẩn nhóm Tủ trực + danh sách Hoạt động; các nút Lưu bị khoá (xem apDungQuyen) */
-  body.q-noitru #grp-tutruc { display:none !important; }
+  body.q-noitru #grp-tutruc, body.q-noitru .chi-full { display:none !important; }
   body.q-noitru .cc-cell { cursor:not-allowed; }
   /* Số BN / Số đơn: mỗi khoa 1 ô gọn, tên và ô nhập sát nhau, nhiều cột theo bề ngang */
   .so-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(340px,1fr)); gap:8px 14px; }
@@ -271,11 +271,13 @@
     <div class="msg" id="rs_msg"></div>
     <div class="btns"><button onclick="resetRS()">Làm mới</button><button class="primary" id="rs_saveBtn" onclick="saveRS()">Lưu</button></div>
 
+    <div class="chi-full">
     <div class="filterbar" style="margin-top:22px;border-top:1px solid #eaecef;padding-top:16px">
       <div><label>Xem theo tháng</label><input type="month" id="rs_thang"></div>
       <button onclick="loadRS()">Xem</button>
     </div>
     <div id="rs_area"></div>
+    </div>
   </div>
 
   <!-- ===== MÀN RÀ ĐƠN NGOẠI TRÚ (nhập dạng bảng) ===== -->
@@ -854,7 +856,7 @@ function saveRS(){
 }
 function resetRS(keep){ ['rs_DSRaSoat','rs_DSDuocRaSoat','rs_Khoa','rs_SoBN','rs_SoVanDe'].forEach(function(i){document.getElementById(i).value='';}); rsBNTay=false; rsKhoiTao(); rsTyLe(); if(rsThoatSua()){ rsDatKhoang(today()); if(rsList.length) loadRS(); } if(!keep){document.getElementById('rs_msg').className='msg'; rsDatKhoang(today());} }
 function loadRS(){
-  rsDaTai=true;
+  rsDaTai=true; if(chiXem()) return;   // mã chỉ xem: không hiện danh sách rà soát chéo
   var a=document.getElementById('rs_area'); a.innerHTML='<p style="color:#656d76">Đang tải...</p>';
   google.script.run.withSuccessHandler(function(rows){
     rsList=rows||[];
