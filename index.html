@@ -73,6 +73,17 @@
   th { background:#f6f8fa; font-weight:600; }
   td.num,th.num { text-align:right; }
   .hidden { display:none !important; }
+  /* Quyền NỘI TRÚ: ẩn nhóm Tủ trực, cột phải (Ngoại trú, Báo cáo), danh sách Hoạt động */
+  body.q-noitru #grp-tutruc, body.q-noitru .nav-col.c-phai, body.q-noitru .tab[data-screen="hoatdong"],
+  body.q-noitru #screen-canthiep > .grid, body.q-noitru #screen-canthiep > .btns, body.q-noitru #screen-canthiep > .editbar,
+  body.q-noitru #screen-rasoat > .grid, body.q-noitru #screen-rasoat > label, body.q-noitru #screen-rasoat > .sg-wrap,
+  body.q-noitru #screen-rasoat > .sg-tools, body.q-noitru #screen-rasoat > .btns { display:none !important; }
+  body.q-noitru .ds-list, body.q-noitru #screen-rasoat > .filterbar { margin-top:0 !important; border-top:0 !important; padding-top:0 !important; }
+  body.q-noitru .nav { grid-template-columns:1fr; }
+  body.cho-quyen .nav { visibility:hidden; }
+  .quyen-bar { display:flex; justify-content:flex-end; align-items:center; gap:10px; font-size:14px; color:#656d76; margin:-4px 0 10px; }
+  .quyen-bar b { color:#1f2328; }
+  .quyen-bar a { color:#0969da; cursor:pointer; text-decoration:underline; }
   .filterbar { display:flex; gap:10px; align-items:end; flex-wrap:wrap; margin-bottom:14px; }
   .cc-table { border-collapse:collapse; font-size:15px; }
   .cc-table th, .cc-table td { border:1px solid #eaecef; padding:6px 8px; text-align:center; }
@@ -99,8 +110,9 @@
   .cc-legend i { display:inline-block; width:18px; min-width:0 !important; cursor:default; height:18px; border-radius:4px; vertical-align:-4px; margin-right:5px; border:1px solid #eaecef; font-style:normal; text-align:center; font-size:12px; line-height:16px; }
 </style>
 </head>
-<body>
+<body class="cho-quyen">
 <div class="wrap">
+  <div class="quyen-bar hidden" id="quyen_bar"></div>
   <div class="nav">
     <!-- CỘT TRÁI: NỘI TRÚ + TỦ TRỰC -->
     <div class="nav-col">
@@ -113,13 +125,13 @@
           <div class="tab" data-screen="rasoat" onclick="showScreen('rasoat')">Rà soát chéo</div>
         </div>
       </div>
-      <div class="nav-grp">
+      <div class="nav-grp" id="grp-tutruc">
         <div class="nav-ttl">Tủ trực</div>
         <div class="tabs" id="nav-tutruc"></div>
       </div>
     </div>
     <!-- CỘT PHẢI: NGOẠI TRÚ + BÁO CÁO -->
-    <div class="nav-col">
+    <div class="nav-col c-phai">
       <div class="nav-grp">
         <div class="nav-ttl">Ngoại trú</div>
         <div class="tabs">
@@ -393,6 +405,30 @@
 <script>
 var DM=null, chosenCT=[], chosenHD=[];
 
+// ===== PHÂN QUYỀN =====
+// 'full' = đầy đủ; 'noitru' = CHỈ XEM nhóm Nội trú: danh sách Can thiệp, Số BN, danh sách Rà soát chéo.
+// Không nhập, không sửa, không xoá. Server cũng chặn y hệt, giao diện chỉ ẩn cho gọn.
+var QUYEN='full';
+var MAN_NOITRU=['canthiep','sobn','rasoat'];
+function duocXem(man){ return QUYEN==='full' || MAN_NOITRU.indexOf(man)>=0; }
+function apDungQuyen(){
+  document.body.classList.toggle('q-noitru', QUYEN==='noitru');
+  document.body.classList.remove('cho-quyen');
+  var bar=document.getElementById('quyen_bar');
+  bar.innerHTML='Quyền: <b>'+(QUYEN==='full'?'Đầy đủ':'Nội trú — chỉ xem')+'</b> · <a onclick="doiMaTruyCap()">Đổi mã truy cập</a>';
+  bar.classList.remove('hidden');
+}
+function doiMaTruyCap(){ if(confirm('Thoát mã hiện tại và nhập mã khác?')) window.dlsDangXuat(); }
+
+google.script.run.withSuccessHandler(function(q){
+  QUYEN = (q==='noitru') ? 'noitru' : 'full';
+  apDungQuyen();
+  batDauApp();
+}).withFailureHandler(function(e){
+  document.getElementById('loading').textContent='Không xác định được quyền truy cập: '+e.message;
+}).whoami();
+
+function batDauApp(){
 google.script.run.withSuccessHandler(function(dm){
   DM=dm;
   // Màn 1
@@ -467,6 +503,7 @@ google.script.run.withSuccessHandler(function(dm){
 }).withFailureHandler(function(err){
   document.getElementById('loading').textContent='Lỗi tải danh mục: '+err.message;
 }).getDanhMuc();
+}
 
 function today(){ var d=new Date(), m=d.getMonth()+1, n=d.getDate(); return d.getFullYear()+'-'+(m<10?'0':'')+m+'-'+(n<10?'0':'')+n; }   // theo giờ máy (VN), không theo UTC
 function thangNay(){ return today().slice(0,7); }
@@ -477,6 +514,7 @@ function fillDatalist(id,arr){ var dl=document.getElementById(id); dl.innerHTML=
 function val(id){ return document.getElementById(id).value.trim(); }
 
 function showScreen(name){
+  if(!duocXem(name)) name='canthiep';
   ['canthiep','hoatdong','rasoat','radon','tuvan','chamcong','sobn','sodon','baocao'].forEach(function(s){
     document.getElementById('screen-'+s).classList.toggle('hidden', s!==name);
   });
@@ -485,7 +523,7 @@ function showScreen(name){
   if(name==='rasoat' && !rsDaTai) loadRS();
   if(name==='tuvan' && !tvList) loadTV();
   if(name==='canthiep' && !ctList) loadCTList();
-  if(name==='hoatdong' && !hdList) loadHDList();
+  if(name==='hoatdong' && !hdList && QUYEN==='full') loadHDList();
   if(name==='sobn' && !daTai.sobn){ daTai.sobn=1; loadSoBN(); }
   if(name==='sodon' && !daTai.sodon){ daTai.sodon=1; loadSoDon(); }
   if(name==='baocao' && !daTai.baocao){ daTai.baocao=1; loadBaoCao(); }
@@ -498,7 +536,7 @@ function chonDS(ma){ return String(ma||'').split(',').map(function(s){return s.t
   .map(function(m){ return DM.duocsi.find(function(d){return d.ma===m;}) || {ma:m, ten:m}; }); }
 function tenDS(ma){ return chonDS(ma).map(function(d){return d.ten;}).join(', '); }
 function coDS(r, loc){ return !loc || String(r.MaNS).split(',').map(function(s){return s.trim();}).indexOf(loc)>=0; }
-function nutSua(fn, id, dangSua){ return '<td class="num"><button class="sua" onclick="'+fn+'(\''+id+'\')"'+(dangSua?' disabled':'')+'>'+(dangSua?'Đang sửa':'Sửa')+'</button></td>'; }
+function nutSua(fn, id, dangSua){ if(QUYEN!=='full') return '<td></td>'; return '<td class="num"><button class="sua" onclick="'+fn+'(\''+id+'\')"'+(dangSua?' disabled':'')+'>'+(dangSua?'Đang sửa':'Sửa')+'</button></td>'; }
 
 function loadCTList(){
   var a=document.getElementById('ct_list'); a.innerHTML='<p style="color:#656d76">Đang tải...</p>';
@@ -536,6 +574,7 @@ function suaCT(id){
 function ctThoatSua(){ if(ctSua) document.getElementById('ct_Ngay').value=today(); ctSua=null; document.getElementById('ct_editbar').classList.remove('on'); document.getElementById('ct_saveBtn').textContent='Lưu'; if(ctList) veCTList(); }
 
 function loadHDList(){
+  if(QUYEN!=='full') return;   // quyền Nội trú: không xem danh sách hoạt động
   var a=document.getElementById('hd_list'); a.innerHTML='<p style="color:#656d76">Đang tải...</p>';
   google.script.run.withSuccessHandler(function(rows){ hdList=rows||[]; veHDList(); })
     .withFailureHandler(function(e){ a.innerHTML='<p style="color:#cf222e">Lỗi: '+esc(e.message)+'</p>'; })
@@ -766,13 +805,13 @@ function loadRS(){
   var a=document.getElementById('rs_area'); a.innerHTML='<p style="color:#656d76">Đang tải...</p>';
   google.script.run.withSuccessHandler(function(rows){
     if(!rows||!rows.length){ a.innerHTML='<p style="color:#656d76">Chưa có lượt rà soát nào trong tháng này.</p>'; return; }
-    var h='<div style="overflow-x:auto"><table><thead><tr><th>Ngày</th><th>DS rà soát</th><th>DS được rà soát</th><th>Khoa</th><th class="num">Số BN</th><th class="num">Số vấn đề</th><th class="num">% vấn đề</th><th>Chi tiết vấn đề</th><th class="num">Xóa</th></tr></thead><tbody>';
+    var h='<div style="overflow-x:auto"><table><thead><tr><th>Ngày</th><th>DS rà soát</th><th>DS được rà soát</th><th>Khoa</th><th class="num">Số BN</th><th class="num">Số vấn đề</th><th class="num">% vấn đề</th><th>Chi tiết vấn đề</th><th class="num">'+(QUYEN==='full'?'Xóa':'')+'</th></tr></thead><tbody>';
     var tongBN=0, tongVD=0;
     rows.forEach(function(r){
       tongBN+=r.soBN||0; tongVD+=r.soVanDe||0;
       h+='<tr id="rsRow_'+r.id+'"><td style="white-space:nowrap">'+r.ngay+'</td><td>'+esc(dsTen(r.dsRaSoat))+'</td><td>'+esc(dsTen(r.dsDuocRaSoat))+'</td><td>'+esc(r.khoa||'')+'</td><td class="num">'+(r.soBN||0)+'</td><td class="num">'+(r.soVanDe||0)+'</td><td class="num">'+pct(r.soVanDe,r.soBN)+'</td>'+
          '<td style="white-space:pre-line">'+esc(r.chiTiet)+'</td>'+
-         '<td class="num"><button style="padding:4px 10px;font-size:14px;color:#cf222e;border-color:#cf222e" onclick="xoaRS(\''+r.id+'\',\''+r.ngay+'\',this)">Xóa</button></td></tr>';
+         '<td class="num">'+(QUYEN!=='full'?'':'<button style="padding:4px 10px;font-size:14px;color:#cf222e;border-color:#cf222e" onclick="xoaRS(\''+r.id+'\',\''+r.ngay+'\',this)">Xóa</button>')+'</td></tr>';
     });
     h+='<tr style="font-weight:700;background:#f6f8fa"><td colspan="4">Tổng: '+rows.length+' lượt rà soát</td><td class="num">'+tongBN+'</td><td class="num">'+tongVD+'</td><td class="num">'+pct(tongVD,tongBN)+'</td><td colspan="2"></td></tr>';
     a.innerHTML=h+'</tbody></table></div>';
@@ -998,19 +1037,27 @@ function loadBaoCao(){
 }
 // Ô "Rà soát chéo": 1.2% – 250 BN  (di chuột để xem số vấn đề)
 function oRSC(vd,bn){ vd=vd||0; bn=bn||0; if(!bn) return '<td class="num" style="color:#8c959f">–</td>'; return '<td class="num" style="white-space:nowrap" title="'+vd+' vấn đề / '+bn+' BN">'+pct(vd,bn)+' – '+bn+' BN</td>'; }
+// Ô "Số đơn": di chuột xem số đơn từng chuyên khoa; cảnh báo nếu có DRP mà chưa gán chuyên khoa
+function oDon(s){
+  var ds=(s.ckDon||[]), tip = ds.length ? ds.map(function(c){ return c.ck+': '+c.don; }).join('\n') : 'Chưa gán chuyên khoa trong DM_RADON_CK';
+  if(s.chuaGanCK && s.soDRP>0) return '<td class="num" style="color:#cf222e" title="'+esc(tip)+'">⚠ 0</td>';
+  return '<td class="num" title="'+esc(tip)+'">'+s.soDonRa+'</td>';
+}
 function renderBaoCao(rows){
   var area=document.getElementById('bc_area');
   if(!rows||!rows.length){ area.innerHTML='<p style="color:#656d76">Không có dữ liệu.</p>'; return; }
   var html='<table><thead><tr><th>Tên dược sĩ</th><th class="num" title="Can thiệp + Hội chẩn + Thông tin thuốc">Tổng CT/HC/TT</th><th class="num">Giờ đi khoa</th><th class="num">Giờ làm</th><th class="num">Tỷ lệ đi khoa</th><th class="num">Lượt BN</th><th class="num">Tỷ lệ can thiệp</th><th class="num">Số DRP</th><th class="num">Số đơn</th><th class="num">Tỷ lệ DRP</th><th class="num">Hủy thuốc</th><th class="num" title="% vấn đề phát hiện / số BN đã rà soát (tính cho dược sĩ rà soát)">Rà soát chéo</th></tr></thead><tbody>';
-  var t={ct:0,hc:0,tt:0,tong:0,gio:0,giolam:0,luot:0,drp:0,don:0,huy:0,rscBN:0,rscVD:0};
+  var t={ct:0,hc:0,tt:0,tong:0,gio:0,giolam:0,luot:0,drp:0,drpCoDon:0,don:0,huy:0,rscBN:0,rscVD:0};
+  var ckDaCong={};   // mỗi chuyên khoa chỉ cộng số đơn 1 lần ở dòng TỔNG (kể cả khi 2 DS cùng rà)
   rows.forEach(function(s){
-    html+='<tr><td style="white-space:nowrap">'+esc(s.ten)+'</td><td class="num"><b>'+s.tong+'</b></td><td class="num">'+s.gioDiKhoa+'</td><td class="num">'+s.gioLam+'</td><td class="num">'+s.tyLe+'%</td><td class="num">'+s.soLuotBN+'</td><td class="num">'+s.tyLeCanThiep+'%</td><td class="num">'+s.soDRP+'</td><td class="num">'+s.soDonRa+'</td><td class="num">'+s.tyLeDRP+'%</td><td class="num">'+(s.soHuy||0)+'</td>'+oRSC(s.rscSoVanDe,s.rscSoBN)+'</tr>';
-    t.ct+=s.canThiep; t.hc+=s.hoiChan; t.tt+=s.ttThuoc; t.tong+=s.tong; t.gio+=s.gioDiKhoa; t.giolam+=s.gioLam; t.luot+=s.soLuotBN; t.drp+=s.soDRP; t.don+=s.soDonRa; t.huy+=(s.soHuy||0); t.rscBN+=(s.rscSoBN||0); t.rscVD+=(s.rscSoVanDe||0);
+    html+='<tr><td style="white-space:nowrap">'+esc(s.ten)+'</td><td class="num"><b>'+s.tong+'</b></td><td class="num">'+s.gioDiKhoa+'</td><td class="num">'+s.gioLam+'</td><td class="num">'+s.tyLe+'%</td><td class="num">'+s.soLuotBN+'</td><td class="num">'+s.tyLeCanThiep+'%</td><td class="num">'+s.soDRP+'</td>'+oDon(s)+'<td class="num">'+(s.soDonRa>0 ? s.tyLeDRP+'%' : '<span style="color:#8c959f">–</span>')+'</td><td class="num">'+(s.soHuy||0)+'</td>'+oRSC(s.rscSoVanDe,s.rscSoBN)+'</tr>';
+    t.ct+=s.canThiep; t.hc+=s.hoiChan; t.tt+=s.ttThuoc; t.tong+=s.tong; t.gio+=s.gioDiKhoa; t.giolam+=s.gioLam; t.luot+=s.soLuotBN; t.drp+=s.soDRP; if(s.soDonRa>0) t.drpCoDon+=s.soDRP; (s.ckDon||[]).forEach(function(c){ if(!ckDaCong[c.key]){ ckDaCong[c.key]=1; t.don+=c.don; } }); t.huy+=(s.soHuy||0); t.rscBN+=(s.rscSoBN||0); t.rscVD+=(s.rscSoVanDe||0);
   });
   var tyLeTong = t.giolam>0 ? Math.round(t.gio/t.giolam*1000)/10 : 0;
   var tyLeCTTong = t.luot>0 ? Math.round(t.tong/t.luot*1000)/10 : 0;
-  var tyLeDRPTong = t.don>0 ? Math.round(t.drp/t.don*1000)/10 : 0;
-  html+='<tr style="font-weight:700;background:#f6f8fa"><td style="white-space:nowrap">TỔNG CỘNG</td><td class="num">'+t.tong+'</td><td class="num">'+(Math.round(t.gio*100)/100)+'</td><td class="num">'+t.giolam+'</td><td class="num">'+tyLeTong+'%</td><td class="num">'+t.luot+'</td><td class="num">'+tyLeCTTong+'%</td><td class="num">'+t.drp+'</td><td class="num">'+t.don+'</td><td class="num">'+tyLeDRPTong+'%</td><td class="num">'+t.huy+'</td>'+oRSC(t.rscVD,t.rscBN)+'</tr>';
+  // Tỷ lệ DRP toàn khoa: chỉ tính DRP của DS có mẫu số (đã gán CK + có số đơn), chia cho tổng đơn không trùng CK
+  var tyLeDRPTong = t.don>0 ? Math.round(t.drpCoDon/t.don*1000)/10 : 0;
+  html+='<tr style="font-weight:700;background:#f6f8fa"><td style="white-space:nowrap">TỔNG CỘNG</td><td class="num">'+t.tong+'</td><td class="num">'+(Math.round(t.gio*100)/100)+'</td><td class="num">'+t.giolam+'</td><td class="num">'+tyLeTong+'%</td><td class="num">'+t.luot+'</td><td class="num">'+tyLeCTTong+'%</td><td class="num">'+t.drp+'</td><td class="num">'+t.don+'</td><td class="num" title="'+t.drpCoDon+' DRP (của DS có số đơn) / '+t.don+' đơn">'+(t.don>0?tyLeDRPTong+'%':'–')+'</td><td class="num">'+t.huy+'</td>'+oRSC(t.rscVD,t.rscBN)+'</tr>';
   html+='</tbody></table>';
   area.innerHTML=html;
 }
@@ -1162,7 +1209,7 @@ function saveSoDon(){
   var obj={};
   inputs.forEach(function(inp){ obj[inp.getAttribute('data-ck')] = inp.value; });
   var btn=document.getElementById('sodon_saveBtn'); btn.disabled=true; btn.textContent='Đang lưu...';
-  google.script.run.withSuccessHandler(function(res){ btn.disabled=false; btn.textContent='Lưu số đơn'; res.ok?ok(m,res.msg):err(m,'Lỗi'); })
+  google.script.run.withSuccessHandler(function(res){ btn.disabled=false; btn.textContent='Lưu số đơn'; res.ok?ok(m,res.msg):err(m,'Lỗi'); if(res.ok) loadSoDon(); })
     .withFailureHandler(function(e){ btn.disabled=false; btn.textContent='Lưu số đơn'; err(m,'Lỗi: '+e.message); }).luuSoDonThang(thang, obj);
 }
 
@@ -1184,7 +1231,10 @@ function loadSoBN(){
     });
     html+='</tbody></table>';
     area.innerHTML=html;
-    document.getElementById('sobn_saveBtn').style.display='inline-block';
+    if(QUYEN!=='full'){   // quyền Nội trú: chỉ xem
+      area.querySelectorAll('input').forEach(function(i){ i.readOnly=true; i.style.background='#f6f8fa'; });
+      area.insertAdjacentHTML('beforeend','<p style="font-size:14px;color:#8c959f;margin-top:8px">Chỉ xem — mã truy cập này không được nhập/sửa số BN.</p>');
+    } else document.getElementById('sobn_saveBtn').style.display='inline-block';
   }).withFailureHandler(function(e){ area.innerHTML='<p style="color:#cf222e">Lỗi: '+e.message+'</p>'; }).getSoBNThang(thang);
 }
 function saveSoBN(){
@@ -1195,7 +1245,7 @@ function saveSoBN(){
   var obj={};
   inputs.forEach(function(inp){ obj[inp.getAttribute('data-khoa')] = inp.value; });
   var btn=document.getElementById('sobn_saveBtn'); btn.disabled=true; btn.textContent='Đang lưu...';
-  google.script.run.withSuccessHandler(function(res){ btn.disabled=false; btn.textContent='Lưu số BN'; res.ok?ok(m,res.msg):err(m,'Lỗi'); })
+  google.script.run.withSuccessHandler(function(res){ btn.disabled=false; btn.textContent='Lưu số BN'; res.ok?ok(m,res.msg):err(m,'Lỗi'); if(res.ok) loadSoBN(); })
     .withFailureHandler(function(e){ btn.disabled=false; btn.textContent='Lưu số BN'; err(m,'Lỗi: '+e.message); }).luuSoBNThang(thang, obj);
 }
 
@@ -1781,6 +1831,7 @@ function ttdsXoa(maPhieu, khoa, ngay, btn){
     // Bọc showScreen sẵn có: giữ nguyên hành vi cũ, chỉ thêm phần ẩn/hiện màn mới.
     var goc = window.showScreen;
     window.showScreen = function(name){
+      if (typeof duocXem === 'function' && !duocXem(name)) name = 'canthiep';
       try { goc(name); } catch (e) { console.error(e); }
       MAN.forEach(function(m){
         var el = document.getElementById('screen-' + m[0]);

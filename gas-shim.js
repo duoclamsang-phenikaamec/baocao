@@ -34,11 +34,12 @@
 
   function goiApi(fn, args, thuLai) {
     var t0 = Date.now();
+    var maGui = layMa();
     return fetch(CFG.API_URL, {
       method: 'POST',
       // text/plain để trình duyệt KHÔNG gửi preflight CORS (Apps Script không trả lời preflight)
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ fn: fn, args: args || [], key: layMa() }),
+      body: JSON.stringify({ fn: fn, args: args || [], key: maGui }),
       redirect: 'follow'
     }).then(function (r) {
       if (!r.ok) throw new Error('Lỗi mạng HTTP ' + r.status);
@@ -48,9 +49,12 @@
       try { res = JSON.parse(txt); }
       catch (e) { throw new Error('API không trả JSON — kiểm tra deploy đặt "Anyone" và link /exec đúng.'); }
       if (res.error === 'UNAUTHORIZED') {
+        // Nhiều yêu cầu cùng bị từ chối lúc mở trang: nếu đã có người nhập mã mới thì chỉ gửi lại, không hỏi lần nữa
+        var hienTai = layMa();
+        if (!thuLai && hienTai && hienTai !== maGui) return goiApi(fn, args, true);
         lsDel(KEY_STORE);
         if (!thuLai) {
-          var k = (window.prompt('Ứng dụng yêu cầu mã truy cập:') || '').trim();
+          var k = (window.prompt('Nhập mã truy cập (hỏi 1 lần, máy sẽ nhớ):') || '').trim();
           if (k) { lsSet(KEY_STORE, k); return goiApi(fn, args, true); }
         }
         throw new Error('Sai mã truy cập. Tải lại trang và nhập lại mã.');
