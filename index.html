@@ -39,6 +39,10 @@
   .sg textarea { resize:none; min-height:32px; overflow:hidden; display:block; line-height:1.4; font-family:inherit; }
   .sg input:focus, .sg textarea:focus, .sg select:focus { outline:2px solid #0969da; outline-offset:-2px; background:#f6faff; }
   .sg tr.bad td:not(.rn):not(.act) { background:#fff5f5; }
+  .sg td.sel, .sg td.rn.sel { background:#cfe3ff !important; }
+  .sg td.sel input, .sg td.sel textarea, .sg td.sel select { background:transparent !important; }
+  .sg td.rn { cursor:pointer; }
+  .sg.dang-keo, .sg.dang-keo * { user-select:none; -webkit-user-select:none; }
   .sg-tools { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:10px 0 0; }
   .sg-tools .hint { font-size:14px; color:#8c959f; margin-left:auto; }
   .tabs { display:flex; gap:8px; flex-wrap:wrap; }
@@ -75,8 +79,7 @@
   .hidden { display:none !important; }
   /* Quyền NỘI TRÚ: ẩn nhóm Tủ trực, cột phải (Ngoại trú, Báo cáo), danh sách Hoạt động */
   /* Mã CHỈ XEM: ẩn nhóm Tủ trực + danh sách Hoạt động; các nút Lưu bị khoá (xem apDungQuyen) */
-  body.q-noitru #grp-tutruc, body.q-noitru .chi-full { display:none !important; }
-  body.q-noitru .cc-cell { cursor:not-allowed; }
+  body.q-noitru #grp-tutruc { display:none !important; }
   /* Số BN / Số đơn: mỗi khoa 1 ô gọn, tên và ô nhập sát nhau, nhiều cột theo bề ngang */
   .so-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(340px,1fr)); gap:8px 14px; }
   .so-item { display:flex; align-items:center; justify-content:space-between; gap:10px; border:1px solid #eaecef; border-radius:8px; padding:6px 8px 6px 12px; background:#fff; }
@@ -266,7 +269,7 @@
     <div class="sg-tools">
       <button onclick="rsThem(1)">+ Thêm dòng</button>
       <button onclick="rsThem(5)">+ 5 dòng</button>
-      <span class="hint">Enter: xuống dòng dưới &middot; Shift+Enter: xuống hàng trong ô &middot; Dán được từ Excel/Sheet &middot; Số BN rà soát tự đếm theo số dòng có nội dung</span>
+      <span class="hint">Kéo chuột / Shift+click / bấm số STT để chọn vùng &middot; Delete: xoá vùng &middot; Ctrl+C / Ctrl+V: chép, dán (cả từ Excel/Sheet) &middot; Enter: xuống dòng dưới &middot; Shift+Enter: xuống hàng trong ô &middot; Số BN rà soát tự đếm theo số dòng có nội dung</span>
     </div>
     <div class="msg" id="rs_msg"></div>
     <div class="btns"><button onclick="resetRS()">Làm mới</button><button class="primary" id="rs_saveBtn" onclick="saveRS()">Lưu</button></div>
@@ -309,7 +312,7 @@
     <div class="sg-tools">
       <button onclick="rdThem(1)">+ Thêm dòng</button>
       <button onclick="rdThem(5)">+ 5 dòng</button>
-      <span class="hint">Enter: xuống dòng dưới &middot; Shift+Enter: xuống hàng trong ô &middot; Dán được từ Excel/Sheet &middot; &#10697; nhân bản dòng (chỉ xoá Tên BN, Mã BN)</span>
+      <span class="hint">Kéo chuột / Shift+click / bấm số STT để chọn vùng &middot; Delete: xoá vùng &middot; Ctrl+C / Ctrl+V: chép, dán (cả từ Excel/Sheet) &middot; Enter: xuống dòng dưới &middot; Shift+Enter: xuống hàng trong ô &middot; &#10697; nhân bản dòng (chỉ xoá Tên BN, Mã BN)</span>
     </div>
 
     <div class="msg" id="rd_msg"></div>
@@ -342,7 +345,7 @@
     <div class="sg-tools">
       <button onclick="tvThem(1)">+ Thêm dòng</button>
       <button onclick="tvThem(5)">+ 5 dòng</button>
-      <span class="hint">Enter: xuống dòng dưới &middot; Shift+Enter: xuống hàng trong ô &middot; Dán được từ Excel/Sheet</span>
+      <span class="hint">Kéo chuột / Shift+click / bấm số STT để chọn vùng &middot; Delete: xoá vùng &middot; Ctrl+C / Ctrl+V: chép, dán (cả từ Excel/Sheet) &middot; Enter: xuống dòng dưới &middot; Shift+Enter: xuống hàng trong ô</span>
     </div>
     <div class="msg" id="tv_msg"></div>
     <div class="btns"><button onclick="resetTV()">Làm mới</button><button class="primary" id="tv_saveBtn" onclick="saveTV()">Lưu</button></div>
@@ -426,19 +429,19 @@ var DM=null, chosenCT=[], chosenHD=[];
 // Ẩn thêm: danh sách Hoạt động, nút Sửa (Can thiệp, Tư vấn), nút Xóa (Rà soát chéo, Tư vấn).
 // Server cũng chặn mọi hàm ghi, giao diện chỉ khoá nút cho rõ.
 var QUYEN='full';
-var NUT_LUU=['ct_saveBtn','hd_saveBtn','rs_saveBtn','rd_saveBtn','tv_saveBtn','sobn_saveBtn','sodon_saveBtn'];
+var NUT_LUU=['rd_saveBtn','tv_saveBtn'];   // mã hạn chế: chỉ khoá nút Lưu của Rà đơn, Tư vấn
 function chiXem(){ return QUYEN!=='full'; }
 function duocXem(man){ return !chiXem() || String(man).indexOf('tutruc')!==0; }
 // Gọi ở đầu mỗi hàm lưu: trả true (và báo) nếu đang ở mã chỉ xem
-function chanLuu(m){ if(!chiXem()) return false; if(m) err(m,'Mã truy cập này chỉ được xem, không lưu được.'); return true; }
+function chanLuu(m, choHanChe){ if(!chiXem() || choHanChe) return false; if(m) err(m,'Mã truy cập này không được lưu ở mục này.'); return true; }
 function apDungQuyen(){
   document.body.classList.toggle('q-noitru', chiXem());
   document.body.classList.remove('cho-quyen');
   var bar=document.getElementById('quyen_bar');
-  bar.innerHTML='<a onclick="doiMaTruyCap()">Đổi mã truy cập</a>';
+  bar.innerHTML='<a onclick="doiMaTruyCap()">Switch</a>';
   bar.classList.remove('hidden');
   if(chiXem()){
-    NUT_LUU.forEach(function(id){ var b=document.getElementById(id); if(b){ b.disabled=true; b.title='Mã chỉ xem — không lưu được'; } });
+    NUT_LUU.forEach(function(id){ var b=document.getElementById(id); if(b){ b.disabled=true; b.title='Mã truy cập này không được lưu ở mục này'; } });
   }
 }
 function doiMaTruyCap(){ if(confirm('Thoát mã hiện tại và nhập mã khác?')) window.dlsDangXuat(); }
@@ -601,7 +604,7 @@ function veCTList(){
   var a=document.getElementById('ct_list'), loc=val('ct_locDS');
   var rows=(ctList||[]).filter(function(r){ return coDS(r,loc); });
   if(!rows.length){ a.innerHTML='<p style="color:#656d76">Chưa có bản ghi nào trong tháng này.</p>'; return; }
-  var h='<p style="font-size:14px;color:#8c959f;margin:0 0 6px">'+rows.length+' bản ghi, mới nhất lên đầu</p><div style="overflow-x:auto"><table><thead><tr><th>Ngày</th><th>Dược sĩ</th><th>Loại CV</th><th>Khoa</th><th>Bệnh nhân</th><th>Nội dung</th><th></th></tr></thead><tbody>';
+  var h='<p style="font-size:14px;color:#8c959f;margin:0 0 6px">'+(chiXem()?'5 bản ghi gần nhất':rows.length+' bản ghi, mới nhất lên đầu')+'</p><div style="overflow-x:auto"><table><thead><tr><th>Ngày</th><th>Dược sĩ</th><th>Loại CV</th><th>Khoa</th><th>Bệnh nhân</th><th>Nội dung</th><th></th></tr></thead><tbody>';
   rows.forEach(function(r){
     var dang=ctSua&&ctSua.ID===r.ID;
     var bn=[r.TenBN, r.MaBN].filter(String).join(' · ');
@@ -787,6 +790,84 @@ function xoaTV(id, btn){
   }).withFailureHandler(function(e){ btn.disabled=false; btn.textContent='Xóa'; err(m,'Lỗi: '+e.message); }).tv_xoa(id);
 }
 
+// ===== Chọn vùng nhiều ô trong bảng kiểu Excel (Rà soát chéo, Rà đơn, Tư vấn) =====
+// Kéo chuột qua các ô, Shift+click, hoặc bấm/kéo cột STT để chọn cả dòng.
+// Delete/Backspace: xoá nội dung vùng · Ctrl+C / Ctrl+X: chép / cắt · Ctrl+V: dán từ ô trên-trái của vùng · Esc: bỏ chọn
+var VUNG={tb:null,a:null,b:null,keo:false,hang:false};
+var VUNG_DAN={rs_body:function(e){rsDan(e);}, rd_body:function(e){rdDan(e);}, tv_body:function(e){tvDan(e);}};
+function vungO(tb){ return Array.prototype.map.call(tb.rows,function(tr){ return Array.prototype.filter.call(tr.cells,function(td){ return !!td.querySelector('[data-c]'); }); }); }
+function vungViTri(td){ var o=vungO(td.closest('tbody')); for(var r=0;r<o.length;r++){ var c=o[r].indexOf(td); if(c>=0) return {r:r,c:c}; } return null; }
+function vungDS(){
+  if(!VUNG.tb||!VUNG.a||!VUNG.b||!document.body.contains(VUNG.tb)) return [];
+  var o=vungO(VUNG.tb), r1=Math.min(VUNG.a.r,VUNG.b.r), r2=Math.max(VUNG.a.r,VUNG.b.r), c1=Math.min(VUNG.a.c,VUNG.b.c), c2=Math.max(VUNG.a.c,VUNG.b.c), ra=[];
+  for(var r=r1;r<=r2&&r<o.length;r++){ var h=[]; for(var c=c1;c<=c2&&c<o[r].length;c++) h.push(o[r][c]); ra.push(h); }
+  return ra;
+}
+function vungNhieu(){ var d=vungDS(); return VUNG.hang ? d.length>0 : (d.length>1 || (d[0]&&d[0].length>1)); }
+function vungVe(){
+  document.querySelectorAll('.sg td.sel').forEach(function(x){ x.classList.remove('sel'); });
+  if(!vungNhieu()) return;
+  vungDS().forEach(function(h){ h.forEach(function(td){ td.classList.add('sel'); }); if(VUNG.hang&&h[0]) h[0].parentNode.cells[0].classList.add('sel'); });
+}
+function vungBo(){ VUNG={tb:null,a:null,b:null,keo:false,hang:false}; vungVe(); }
+function vungEl(td){ return td.querySelector('[data-c]'); }
+function vungGan(el, v){
+  if(el.tagName==='SELECT') rdGan(el, v); else { el.value=v; if(el.tagName==='TEXTAREA') rdCao(el); }
+  el.dispatchEvent(new Event('input',{bubbles:true})); el.dispatchEvent(new Event('change',{bubbles:true}));
+}
+function vungTSV(){
+  return vungDS().map(function(h){ return h.map(function(td){ var v=vungEl(td).value; return /[\t\n"]/.test(v) ? '"'+v.replace(/"/g,'""')+'"' : v; }).join('\t'); }).join('\n');
+}
+function vungXoaND(){ vungDS().forEach(function(h){ h.forEach(function(td){ vungGan(vungEl(td), ''); }); }); }
+function vungKhoiDang(){ var s=window.getSelection&&window.getSelection(); if(s) s.removeAllRanges(); var ae=document.activeElement; if(ae&&ae.closest&&ae.closest('.sg')) ae.blur(); }
+document.addEventListener('mousedown', function(e){
+  var td=e.target.closest && e.target.closest('.sg tbody td');
+  if(!td){ if(vungNhieu()) vungBo(); return; }
+  var tb=td.closest('tbody');
+  if(td.classList.contains('act')) return;
+  if(td.classList.contains('rn')){                     // bấm số STT -> chọn cả dòng
+    e.preventDefault(); vungKhoiDang();
+    var r=td.parentNode.sectionRowIndex, nc=vungO(tb)[r].length-1;
+    if(e.shiftKey && VUNG.tb===tb && VUNG.a && VUNG.hang) VUNG.b={r:r,c:nc};
+    else VUNG={tb:tb,a:{r:r,c:0},b:{r:r,c:nc},keo:true,hang:true};
+    tb.closest('.sg').classList.add('dang-keo'); vungVe(); return;
+  }
+  var p=vungViTri(td); if(!p) return;
+  if(e.shiftKey && VUNG.tb===tb && VUNG.a){ e.preventDefault(); VUNG.b=p; VUNG.hang=false; vungKhoiDang(); vungVe(); return; }
+  VUNG={tb:tb,a:p,b:p,keo:true,hang:false}; vungVe();
+}, true);
+document.addEventListener('mouseover', function(e){
+  if(!VUNG.keo) return;
+  var td=e.target.closest && e.target.closest('.sg tbody td');
+  if(!td || td.closest('tbody')!==VUNG.tb || td.classList.contains('act')) return;
+  if(VUNG.hang){ var r=td.parentNode.sectionRowIndex; VUNG.b={r:r,c:vungO(VUNG.tb)[r].length-1}; }
+  else { var p=vungViTri(td); if(!p || (p.r===VUNG.b.r&&p.c===VUNG.b.c)) return; VUNG.b=p; }
+  if(vungNhieu()){ VUNG.tb.closest('.sg').classList.add('dang-keo'); vungKhoiDang(); }
+  vungVe();
+});
+document.addEventListener('mouseup', function(){
+  VUNG.keo=false; document.querySelectorAll('.sg.dang-keo').forEach(function(t){ t.classList.remove('dang-keo'); });
+});
+document.addEventListener('keydown', function(e){
+  if(!vungNhieu()) return;
+  if(e.key==='Delete'||e.key==='Backspace'){ e.preventDefault(); e.stopPropagation(); vungXoaND(); }
+  else if(e.key==='Escape') vungBo();
+  else if(!e.ctrlKey && !e.metaKey && e.key.length===1){   // gõ chữ -> bỏ vùng, sửa ô trên-trái
+    var el=vungEl(vungDS()[0][0]); vungBo(); el.focus();
+  }
+}, true);
+document.addEventListener('copy', function(e){ if(!vungNhieu()) return; e.preventDefault(); e.stopPropagation(); e.clipboardData.setData('text/plain', vungTSV()); }, true);
+document.addEventListener('cut',  function(e){ if(!vungNhieu()) return; e.preventDefault(); e.stopPropagation(); e.clipboardData.setData('text/plain', vungTSV()); vungXoaND(); }, true);
+document.addEventListener('paste', function(e){
+  if(!vungNhieu()) return;
+  e.preventDefault(); e.stopPropagation();
+  var ds=vungDS(), dau=vungEl(ds[0][0]), txt=(e.clipboardData||window.clipboardData).getData('text');
+  var nhieu = txt && (txt.indexOf('\t')>=0 || txt.replace(/\r?\n$/,'').indexOf('\n')>=0);
+  if(nhieu){ var f=VUNG_DAN[VUNG.tb.id]; if(f) f({clipboardData:e.clipboardData, target:dau, preventDefault:function(){}}); }
+  else ds.forEach(function(h){ h.forEach(function(td){ vungGan(vungEl(td), txt.replace(/\r?\n$/,'')); }); });   // 1 giá trị -> điền cả vùng
+  vungBo();
+}, true);
+
 // ---- Màn Rà soát chéo ----
 var rsDaTai=false, rsBNTay=false, rsList=[], rsSua=null;   // rsBNTay = người dùng đã tự gõ Số BN -> không tự đếm đè lên
 var RS_COT=['TenBN','MaBN','NoiDung'];
@@ -837,7 +918,7 @@ function pct(a,b){ return b>0 ? (Math.round(a/b*1000)/10)+'%' : '–'; }
 function rsTyLe(){ var b=parseFloat(val('rs_SoBN')), a=parseFloat(val('rs_SoVanDe')); document.getElementById('rs_tyle').textContent=(b>0&&a>=0)?('= '+pct(a,b)):''; }
 function dsTen(ma){ var d=DM&&DM.duocsi.find(function(x){return x.ma===ma;}); return d?d.ten:ma; }
 function saveRS(){
-  var m=document.getElementById('rs_msg'); if(chanLuu(m)) return;
+  var m=document.getElementById('rs_msg'); if(chanLuu(m, true)) return;
   rsKiemDenNgay();
   if(!val('rs_Ngay'))return err(m,'Vui lòng chọn Từ ngày');
   if(!val('rs_DSRaSoat'))return err(m,'Vui lòng chọn Dược sĩ rà soát');
@@ -856,7 +937,7 @@ function saveRS(){
 }
 function resetRS(keep){ ['rs_DSRaSoat','rs_DSDuocRaSoat','rs_Khoa','rs_SoBN','rs_SoVanDe'].forEach(function(i){document.getElementById(i).value='';}); rsBNTay=false; rsKhoiTao(); rsTyLe(); if(rsThoatSua()){ rsDatKhoang(today()); if(rsList.length) loadRS(); } if(!keep){document.getElementById('rs_msg').className='msg'; rsDatKhoang(today());} }
 function loadRS(){
-  rsDaTai=true; if(chiXem()) return;   // mã chỉ xem: không hiện danh sách rà soát chéo
+  rsDaTai=true;
   var a=document.getElementById('rs_area'); a.innerHTML='<p style="color:#656d76">Đang tải...</p>';
   google.script.run.withSuccessHandler(function(rows){
     rsList=rows||[];
@@ -867,7 +948,7 @@ function loadRS(){
       tongBN+=r.soBN||0; tongVD+=r.soVanDe||0;
       var dangSua = rsSua && rsSua.id===r.id;
       h+='<tr id="rsRow_'+r.id+'"'+(dangSua?' style="background:#fff8c5"':'')+'><td style="white-space:nowrap" title="'+nhanTuan(r.tuan||tuanCua(r.ngay))+' · tính vào tháng '+r.ngay.slice(5,7)+'/'+r.ngay.slice(0,4)+'">'+nhanKhoang(r.ngay, r.denNgay)+'</td><td>'+esc(dsTen(r.dsRaSoat))+'</td><td>'+esc(dsTen(r.dsDuocRaSoat))+'</td><td>'+esc(r.khoa||'')+'</td><td class="num">'+(r.soBN||0)+'</td><td class="num">'+(r.soVanDe||0)+'</td><td class="num">'+pct(r.soVanDe,r.soBN)+'</td>'+
-         '<td style="white-space:pre-line">'+esc(r.chiTiet)+'</td>'+
+         '<td style="white-space:pre-line">'+(chiXem()&&!(r.soVanDe>0)?'':esc(r.chiTiet))+'</td>'+
          '<td class="num" style="white-space:nowrap">'+(QUYEN!=='full'?'':'<button class="sua" style="padding:4px 10px;font-size:14px" onclick="suaRS(\''+r.id+'\')"'+(dangSua?' disabled':'')+'>'+(dangSua?'Đang sửa':'Sửa')+'</button> '+
          '<button style="padding:4px 10px;font-size:14px;color:#cf222e;border-color:#cf222e" onclick="xoaRS(\''+r.id+'\',\''+r.ngay+'\',this)">Xóa</button>')+'</td></tr>';
     });
@@ -1002,7 +1083,7 @@ function show(id,on){ document.getElementById(id).classList.toggle('hidden', !on
 function star(lblId,on){ var l=document.getElementById(lblId); if(!l)return; var s=l.querySelector('.condreq'); if(s) s.classList.toggle('hidden', !on); }
 
 function saveCT(){
-  var m=document.getElementById('ct_msg'); if(chanLuu(m)) return;
+  var m=document.getElementById('ct_msg'); if(chanLuu(m, true)) return;
   var lcv=val('ct_LoaiCongViec');
   if(!val('ct_Ngay')){return err(m,'Vui lòng chọn Ngày');}
   if(chosenCT.length===0){return err(m,'Vui lòng chọn ít nhất 1 Dược sĩ');}
@@ -1033,7 +1114,7 @@ function resetCT(keep){ ['ct_TenBN','ct_MaBN','ct_TenNVYT','ct_ThuocLienQuan','c
 
 // ---- Màn 2 ----
 function saveHD(){
-  var m=document.getElementById('hd_msg'); if(chanLuu(m)) return;
+  var m=document.getElementById('hd_msg'); if(chanLuu(m, true)) return;
   if(!val('hd_Ngay'))return err(m,'Vui lòng chọn Ngày');
   if(chosenHD.length===0)return err(m,'Vui lòng chọn ít nhất 1 Dược sĩ');
   if(!val('hd_LoaiCongViec'))return err(m,'Vui lòng chọn Loại công việc');
@@ -1311,7 +1392,7 @@ function renderChamCongThang(){
 function ccDemNgay(day){ var n=0; ccGridData.duocsi.forEach(function(ds){ var tt=ccTT(ds.ma,day); n+= tt==='Cả ngày'?1:(tt==='Nửa ngày'?0.5:0); }); return n; }
 
 function toggleCC(ma, day){
-  if(chanLuu(document.getElementById('cc_msg'))) return;
+  if(chanLuu(document.getElementById('cc_msg'), true)) return;
   if(!ccGridData.data[ma]) ccGridData.data[ma]={};
   var cur=ccGridData.data[ma][day]||'';
   var idx=CC_TT.indexOf(cur); var next=CC_TT[(idx+1)%3];
@@ -1347,7 +1428,7 @@ function loadSoDon(){
 }
 function saveSoDon(){
   var thang=document.getElementById('sodon_thang').value;
-  var m=document.getElementById('sodon_msg'); if(chanLuu(m)) return;
+  var m=document.getElementById('sodon_msg'); if(chanLuu(m, true)) return;
   if(!thang){ err(m,'Chưa chọn tháng'); return; }
   var inputs=document.querySelectorAll('#sodon_area input[data-ck]');
   var obj={};
@@ -1380,7 +1461,7 @@ function loadSoBN(){
 }
 function saveSoBN(){
   var thang=document.getElementById('sobn_thang').value;
-  var m=document.getElementById('sobn_msg'); if(chanLuu(m)) return;
+  var m=document.getElementById('sobn_msg'); if(chanLuu(m, true)) return;
   if(!thang){ err(m,'Chưa chọn tháng'); return; }
   var inputs=document.querySelectorAll('#sobn_area input[data-khoa]');
   var obj={};
