@@ -77,6 +77,13 @@
   /* Mã CHỈ XEM: ẩn nhóm Tủ trực + danh sách Hoạt động; các nút Lưu bị khoá (xem apDungQuyen) */
   body.q-noitru #grp-tutruc { display:none !important; }
   body.q-noitru .cc-cell { cursor:not-allowed; }
+  /* Số BN / Số đơn: mỗi khoa 1 ô gọn, tên và ô nhập sát nhau, nhiều cột theo bề ngang */
+  .so-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(340px,1fr)); gap:8px 14px; }
+  .so-item { display:flex; align-items:center; justify-content:space-between; gap:10px; border:1px solid #eaecef; border-radius:8px; padding:6px 8px 6px 12px; background:#fff; }
+  .so-item { margin:0; }
+  .so-item span { font-size:15px; color:#1f2328; }
+  .so-item input { width:110px !important; text-align:right; flex-shrink:0; }
+  .so-item.co { background:#f6faff; border-color:#b6d4f5; }
   .chi-xem-note { background:#fff8c5; border:1px solid #d4a72c; color:#7d4e00; border-radius:8px; padding:8px 12px; font-size:14px; margin-bottom:12px; }
   body.cho-quyen .nav { visibility:hidden; }
   .quyen-bar { display:flex; justify-content:flex-end; align-items:center; gap:10px; font-size:14px; color:#656d76; margin:-4px 0 10px; }
@@ -417,7 +424,7 @@ function apDungQuyen(){
   document.body.classList.toggle('q-noitru', chiXem());
   document.body.classList.remove('cho-quyen');
   var bar=document.getElementById('quyen_bar');
-  bar.innerHTML='Quyền: <b>'+(chiXem()?'Chỉ xem':'Đầy đủ')+'</b> · <a onclick="doiMaTruyCap()">Đổi mã truy cập</a>';
+  bar.innerHTML='<a onclick="doiMaTruyCap()">Đổi mã truy cập</a>';
   bar.classList.remove('hidden');
   if(chiXem()){
     NUT_LUU.forEach(function(id){ var b=document.getElementById(id); if(b){ b.disabled=true; b.title='Mã chỉ xem — không lưu được'; } });
@@ -583,7 +590,7 @@ function ctThoatSua(){ if(ctSua) document.getElementById('ct_Ngay').value=today(
 function loadHDList(){
   var a=document.getElementById('hd_list'); a.innerHTML='<p style="color:#656d76">Đang tải...</p>';
   google.script.run.withSuccessHandler(function(rows){ hdList=rows||[]; veHDList(); })
-    .withFailureHandler(function(e){ a.innerHTML='<p style="color:#cf222e">Lỗi: '+esc(e.message)+'</p>'; })
+    .withFailureHandler(function(e){ a.innerHTML = chiXem() ? '' : '<p style="color:#cf222e">Lỗi: '+esc(e.message)+'</p>'; })
     .sd_dsHoatDong(document.getElementById('hd_thang').value);
 }
 function veHDList(){
@@ -1198,12 +1205,12 @@ function loadSoDon(){
   document.getElementById('sodon_saveBtn').style.display='none';
   google.script.run.withSuccessHandler(function(res){
     if(!res.chuyenKhoa || !res.chuyenKhoa.length){ area.innerHTML='<p style="color:#656d76">Chưa có chuyên khoa nào trong DM_RADON_CK.</p>'; return; }
-    var html='<table><thead><tr><th>Chuyên khoa</th><th class="num" style="width:140px">Số đơn đã rà</th></tr></thead><tbody>';
+    var html='<div class="so-grid">';
     res.chuyenKhoa.forEach(function(k,i){
       var v = (res.soDon[k]!==undefined && res.soDon[k]!=='') ? res.soDon[k] : '';
-      html+='<tr><td>'+esc(k)+'</td><td class="num"><input type="number" min="0" step="1" data-ck="'+esc(k)+'" value="'+v+'" style="width:120px;text-align:right"></td></tr>';
+      html+='<label class="so-item'+(v!==''?' co':'')+'"><span>'+esc(k)+'</span><input type="number" min="0" step="1" data-ck="'+esc(k)+'" value="'+v+'" placeholder="Số đơn"></label>';
     });
-    html+='</tbody></table>';
+    html+='</div>';
     area.innerHTML=html;
     document.getElementById('sodon_saveBtn').style.display='inline-block';
   }).withFailureHandler(function(e){ area.innerHTML='<p style="color:#cf222e">Lỗi: '+e.message+'</p>'; }).getSoDonThang(thang);
@@ -1231,12 +1238,12 @@ function loadSoBN(){
   document.getElementById('sobn_saveBtn').style.display='none';
   google.script.run.withSuccessHandler(function(res){
     if(!res.khoa || !res.khoa.length){ area.innerHTML='<p style="color:#656d76">Chưa có khoa nào trong DM_PHUTRACH_KLS.</p>'; return; }
-    var html='<table><thead><tr><th>Khoa lâm sàng</th><th class="num" style="width:140px">Số BN nội trú</th></tr></thead><tbody>';
+    var html='<div class="so-grid">';
     res.khoa.forEach(function(k,i){
       var v = (res.soBN[k]!==undefined && res.soBN[k]!=='') ? res.soBN[k] : '';
-      html+='<tr><td>'+esc(k)+'</td><td class="num"><input type="number" min="0" step="1" id="sobn_'+i+'" data-khoa="'+esc(k)+'" value="'+v+'" style="width:120px;text-align:right"></td></tr>';
+      html+='<label class="so-item'+(v!==''?' co':'')+'"><span>'+esc(k)+'</span><input type="number" min="0" step="1" id="sobn_'+i+'" data-khoa="'+esc(k)+'" value="'+v+'" placeholder="Số BN"></label>';
     });
-    html+='</tbody></table>';
+    html+='</div>';
     area.innerHTML=html;
     document.getElementById('sobn_saveBtn').style.display='inline-block';
   }).withFailureHandler(function(e){ area.innerHTML='<p style="color:#cf222e">Lỗi: '+e.message+'</p>'; }).getSoBNThang(thang);
