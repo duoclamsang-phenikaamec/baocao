@@ -234,7 +234,15 @@
     <div class="head"><div class="ic">&#128269;</div><div><h2>Rà soát chéo</h2><p>Nội trú &mdash; dược sĩ rà soát lại hồ sơ của dược sĩ khác</p></div></div>
     <div class="editbar" id="rs_editbar"><span id="rs_editTxt"></span><button onclick="resetRS()">Huỷ sửa</button></div>
     <div class="grid">
-      <div><label>Ngày <span class="req">*</span></label><input type="date" id="rs_Ngay"></div>
+      <div>
+        <label>Thời gian rà soát <span class="req">*</span></label>
+        <div style="display:flex;gap:6px;align-items:center">
+          <input type="date" id="rs_Ngay" onchange="rsDoiTuNgay()" title="Từ ngày" style="flex:1;min-width:0">
+          <span style="color:#656d76">→</span>
+          <input type="date" id="rs_DenNgay" onchange="rsKiemDenNgay()" title="Đến ngày" style="flex:1;min-width:0">
+        </div>
+        <div id="rs_tuanInfo" style="font-size:13px;color:#656d76;margin-top:5px"></div>
+      </div>
       <div><label>Dược sĩ rà soát <span class="req">*</span></label><select id="rs_DSRaSoat"></select></div>
       <div><label>Dược sĩ được rà soát <span class="req">*</span></label><select id="rs_DSDuocRaSoat"></select></div>
       <div><label>Khoa rà soát <span class="req">*</span></label><select id="rs_Khoa"></select></div>
@@ -492,7 +500,7 @@ google.script.run.withSuccessHandler(function(dm){
   document.getElementById('tv_thang').value=thangNay();
   tvKhoiTao();
   rsKhoiTao();
-  document.getElementById('rs_Ngay').value=today();
+  rsDatKhoang(today());
   document.getElementById('rs_thang').value=thangNay();
 
   // Tháng hiện hành cho các ô chọn tháng
@@ -828,14 +836,15 @@ function rsTyLe(){ var b=parseFloat(val('rs_SoBN')), a=parseFloat(val('rs_SoVanD
 function dsTen(ma){ var d=DM&&DM.duocsi.find(function(x){return x.ma===ma;}); return d?d.ten:ma; }
 function saveRS(){
   var m=document.getElementById('rs_msg'); if(chanLuu(m)) return;
-  if(!val('rs_Ngay'))return err(m,'Vui lòng chọn Ngày');
+  rsKiemDenNgay();
+  if(!val('rs_Ngay'))return err(m,'Vui lòng chọn Từ ngày');
   if(!val('rs_DSRaSoat'))return err(m,'Vui lòng chọn Dược sĩ rà soát');
   if(!val('rs_DSDuocRaSoat'))return err(m,'Vui lòng chọn Dược sĩ được rà soát');
   if(val('rs_DSRaSoat')===val('rs_DSDuocRaSoat'))return err(m,'Dược sĩ rà soát và dược sĩ được rà soát phải khác nhau');
   if(!val('rs_Khoa'))return err(m,'Vui lòng chọn Khoa rà soát');
   if(val('rs_SoBN')==='')return err(m,'Vui lòng nhập Số BN rà soát');
   if(val('rs_SoVanDe')==='')return err(m,'Vui lòng nhập Số vấn đề phát hiện (không có thì nhập 0)');
-  var form={ Ngay:val('rs_Ngay'), DS_RaSoat:val('rs_DSRaSoat'), DS_DuocRaSoat:val('rs_DSDuocRaSoat'), Khoa:val('rs_Khoa'), SoBN:val('rs_SoBN'), SoVanDe:val('rs_SoVanDe'), ChiTiet:rsGhepChiTiet(), ChiTietJSON:JSON.stringify(rsCacDong()) };
+  var form={ Ngay:val('rs_Ngay'), DS_RaSoat:val('rs_DSRaSoat'), DS_DuocRaSoat:val('rs_DSDuocRaSoat'), Khoa:val('rs_Khoa'), DenNgay:val('rs_DenNgay'), Tuan:tuanCua(val('rs_Ngay')), SoBN:val('rs_SoBN'), SoVanDe:val('rs_SoVanDe'), ChiTiet:rsGhepChiTiet(), ChiTietJSON:JSON.stringify(rsCacDong()) };
   var btn=document.getElementById('rs_saveBtn'), nhan=btn.textContent; btn.disabled=true; btn.textContent='Đang lưu...';
   var r=google.script.run.withSuccessHandler(function(res){
     btn.disabled=false; btn.textContent=nhan; res.ok?ok(m,res.msg):err(m,res.msg);
@@ -843,19 +852,19 @@ function saveRS(){
   }).withFailureHandler(function(e){ btn.disabled=false; btn.textContent=nhan; err(m,'Lỗi: '+e.message); });
   if(rsSua) r.rsc_sua(rsSua.id, form); else r.rsc_luu(form);
 }
-function resetRS(keep){ ['rs_DSRaSoat','rs_DSDuocRaSoat','rs_Khoa','rs_SoBN','rs_SoVanDe'].forEach(function(i){document.getElementById(i).value='';}); rsBNTay=false; rsKhoiTao(); rsTyLe(); if(rsThoatSua()){ document.getElementById('rs_Ngay').value=today(); if(rsList.length) loadRS(); } if(!keep){document.getElementById('rs_msg').className='msg'; document.getElementById('rs_Ngay').value=today();} }
+function resetRS(keep){ ['rs_DSRaSoat','rs_DSDuocRaSoat','rs_Khoa','rs_SoBN','rs_SoVanDe'].forEach(function(i){document.getElementById(i).value='';}); rsBNTay=false; rsKhoiTao(); rsTyLe(); if(rsThoatSua()){ rsDatKhoang(today()); if(rsList.length) loadRS(); } if(!keep){document.getElementById('rs_msg').className='msg'; rsDatKhoang(today());} }
 function loadRS(){
   rsDaTai=true;
   var a=document.getElementById('rs_area'); a.innerHTML='<p style="color:#656d76">Đang tải...</p>';
   google.script.run.withSuccessHandler(function(rows){
     rsList=rows||[];
     if(!rows||!rows.length){ a.innerHTML='<p style="color:#656d76">Chưa có lượt rà soát nào trong tháng này.</p>'; return; }
-    var h='<div style="overflow-x:auto"><table><thead><tr><th>Ngày</th><th>DS rà soát</th><th>DS được rà soát</th><th>Khoa</th><th class="num">Số BN</th><th class="num">Số vấn đề</th><th class="num">% vấn đề</th><th>Chi tiết vấn đề</th><th class="num"></th></tr></thead><tbody>';
+    var h='<div style="overflow-x:auto"><table><thead><tr><th>Thời gian</th><th>DS rà soát</th><th>DS được rà soát</th><th>Khoa</th><th class="num">Số BN</th><th class="num">Số vấn đề</th><th class="num">% vấn đề</th><th>Chi tiết vấn đề</th><th class="num"></th></tr></thead><tbody>';
     var tongBN=0, tongVD=0;
     rows.forEach(function(r){
       tongBN+=r.soBN||0; tongVD+=r.soVanDe||0;
       var dangSua = rsSua && rsSua.id===r.id;
-      h+='<tr id="rsRow_'+r.id+'"'+(dangSua?' style="background:#fff8c5"':'')+'><td style="white-space:nowrap">'+r.ngay+'</td><td>'+esc(dsTen(r.dsRaSoat))+'</td><td>'+esc(dsTen(r.dsDuocRaSoat))+'</td><td>'+esc(r.khoa||'')+'</td><td class="num">'+(r.soBN||0)+'</td><td class="num">'+(r.soVanDe||0)+'</td><td class="num">'+pct(r.soVanDe,r.soBN)+'</td>'+
+      h+='<tr id="rsRow_'+r.id+'"'+(dangSua?' style="background:#fff8c5"':'')+'><td style="white-space:nowrap" title="'+nhanTuan(r.tuan||tuanCua(r.ngay))+' · tính vào tháng '+r.ngay.slice(5,7)+'/'+r.ngay.slice(0,4)+'">'+nhanKhoang(r.ngay, r.denNgay)+'</td><td>'+esc(dsTen(r.dsRaSoat))+'</td><td>'+esc(dsTen(r.dsDuocRaSoat))+'</td><td>'+esc(r.khoa||'')+'</td><td class="num">'+(r.soBN||0)+'</td><td class="num">'+(r.soVanDe||0)+'</td><td class="num">'+pct(r.soVanDe,r.soBN)+'</td>'+
          '<td style="white-space:pre-line">'+esc(r.chiTiet)+'</td>'+
          '<td class="num" style="white-space:nowrap">'+(QUYEN!=='full'?'':'<button class="sua" style="padding:4px 10px;font-size:14px" onclick="suaRS(\''+r.id+'\')"'+(dangSua?' disabled':'')+'>'+(dangSua?'Đang sửa':'Sửa')+'</button> '+
          '<button style="padding:4px 10px;font-size:14px;color:#cf222e;border-color:#cf222e" onclick="xoaRS(\''+r.id+'\',\''+r.ngay+'\',this)">Xóa</button>')+'</td></tr>';
@@ -864,11 +873,62 @@ function loadRS(){
     a.innerHTML=h+'</tbody></table></div>';
   }).withFailureHandler(function(e){ a.innerHTML='<p style="color:#cf222e">Lỗi: '+e.message+'</p>'; }).rsc_danhSach(val('rs_thang'));
 }
+// ---- TUẦN (lịch dương, Thứ 2 → Chủ nhật, đánh số theo ISO) ----
+function d2s(d){ return ymd(d); }
+function ddmmyy(s){ var p=String(s).split('-'); return p[2]+'/'+p[1]+'/'+p[0]; }
+function tuanCua(ngay){   // 'yyyy-MM-dd' -> 'YYYY-Www'
+  var d=parseD(ngay), t=new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  var thu=(t.getDay()+6)%7; t.setDate(t.getDate()-thu+3);                 // Thứ 5 cùng tuần
+  var nam=t.getFullYear(), dau=new Date(nam,0,4);
+  var w=1+Math.round(((t-dau)/86400000 - 3 + ((dau.getDay()+6)%7))/7);
+  return nam+'-W'+(w<10?'0':'')+w;
+}
+function thu2Cua(tuan){   // 'YYYY-Www' -> Date Thứ 2
+  var p=tuan.split('-W'), nam=+p[0], w=+p[1], d4=new Date(nam,0,4), thu=(d4.getDay()+6)%7;
+  var t2=new Date(nam,0,4-thu); t2.setDate(t2.getDate()+(w-1)*7); return t2;
+}
+function khoangTuan(tuan){ var a=thu2Cua(tuan), b=new Date(a.getFullYear(),a.getMonth(),a.getDate()+6); return {dau:a, cuoi:b}; }
+function nhanTuan(tuan, gon){
+  if(!tuan) return '';
+  var k=khoangTuan(tuan), w=+tuan.split('-W')[1];
+  var dd=function(d){ return ('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2); };
+  return 'Tuần '+w+(gon?' · ':' (')+dd(k.dau)+' – '+dd(k.cuoi)+(gon?'':'/'+k.cuoi.getFullYear()+')');
+}
+// Đến ngày mặc định = Chủ nhật của tuần chứa Từ ngày, nhưng không vượt quá ngày cuối tháng của Từ ngày
+function cuoiThang(ngay){ var d=parseD(ngay); return d2s(new Date(d.getFullYear(), d.getMonth()+1, 0)); }
+function denNgayMacDinh(tu){
+  if(!tu) return '';
+  var cn=d2s(khoangTuan(tuanCua(tu)).cuoi), ct=cuoiThang(tu);
+  return cn<ct ? cn : ct;
+}
+function dd2(s){ return s ? s.slice(8,10)+'/'+s.slice(5,7) : ''; }
+function nhanKhoang(tu, den){ den=den||denNgayMacDinh(tu); return dd2(tu)+(den&&den!==tu?' – '+dd2(den):'')+'/'+tu.slice(0,4); }
+function rsDatKhoang(tu, den){
+  document.getElementById('rs_Ngay').value=tu||'';
+  rsDoiTuNgay(den);
+}
+function rsDoiTuNgay(den){
+  var tu=val('rs_Ngay'), e=document.getElementById('rs_DenNgay');
+  if(!tu){ e.value=''; document.getElementById('rs_tuanInfo').textContent=''; return; }
+  e.min=tu; e.max=cuoiThang(tu);
+  e.value = (typeof den==='string' && den>=tu && den<=e.max) ? den : denNgayMacDinh(tu);
+  rsInfo();
+}
+function rsKiemDenNgay(){
+  var tu=val('rs_Ngay'), e=document.getElementById('rs_DenNgay');
+  if(tu && (!e.value || e.value<tu || e.value>cuoiThang(tu))) e.value=denNgayMacDinh(tu);
+  rsInfo();
+}
+function rsInfo(){
+  var tu=val('rs_Ngay');
+  document.getElementById('rs_tuanInfo').textContent = tu ? ('Tuần '+(+tuanCua(tu).split('-W')[1])+' · tính vào tháng '+tu.slice(5,7)+'/'+tu.slice(0,4)) : '';
+}
+
 // Nạp 1 lượt rà soát lên form để sửa
 function suaRS(id){
   var r=rsList.find(function(x){ return x.id===id; }); if(!r) return;
   resetRS(true); rsSua=r;
-  document.getElementById('rs_Ngay').value=r.ngay;
+  rsDatKhoang(r.ngay, r.denNgay);
   document.getElementById('rs_DSRaSoat').value=r.dsRaSoat; document.getElementById('rs_DSDuocRaSoat').value=r.dsDuocRaSoat;
   setSel('rs_Khoa', r.khoa);
   // bảng chi tiết: ưu tiên dữ liệu gốc (ChiTietJSON); bản ghi cũ thì tách lại từ chuỗi "Tên - Mã - Nội dung"
@@ -879,7 +939,7 @@ function suaRS(id){
   dong.forEach(function(d,i){ RS_COT.forEach(function(c){ var el=trs[i].querySelector('[data-c="'+c+'"]'); el.value=d[c]||''; if(el.tagName==='TEXTAREA') rdCao(el); }); });
   document.getElementById('rs_SoBN').value=r.soBN; rsBNTay=true;          // giữ số BN đã lưu
   document.getElementById('rs_SoVanDe').value=r.soVanDe; rsTyLe();
-  document.getElementById('rs_editTxt').innerHTML='Đang sửa lượt rà soát <b>'+esc(r.id)+'</b> ngày '+r.ngay+' — sửa xong bấm <b>Cập nhật</b>.';
+  document.getElementById('rs_editTxt').innerHTML='Đang sửa lượt rà soát <b>'+esc(r.id)+'</b> — '+nhanKhoang(r.ngay, r.denNgay)+' — sửa xong bấm <b>Cập nhật</b>.';
   document.getElementById('rs_editbar').classList.add('on');
   document.getElementById('rs_saveBtn').textContent='Cập nhật';
   loadRS(); window.scrollTo({top:0,behavior:'smooth'});
