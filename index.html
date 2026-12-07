@@ -184,7 +184,7 @@
       <div id="g_KetQua" class="hidden"><label id="lbl_ct_KetQuaCanThiep">Kết quả can thiệp/hội chẩn <span class="req condreq hidden">*</span></label><select id="ct_KetQuaCanThiep"></select></div>
 
       <!-- nhóm Thông tin thuốc -->
-      <div id="g_TTThuoc" class="hidden"><label id="lbl_ct_LoaiThongTinThuoc">Loại thông tin thuốc <span class="req condreq hidden">*</span></label><select id="ct_LoaiThongTinThuoc"></select></div>
+      <div id="g_TTThuoc" class="hidden"><label id="lbl_ct_LoaiThongTinThuoc">Loại thông tin thuốc <span class="req condreq hidden">*</span> <span style="color:#8c959f">(chọn nhiều)</span></label><select id="ct_LoaiThongTinThuoc"></select><div class="chips" id="ct_LoaiThongTinThuoc_chips" style="margin:8px 0 0"></div></div>
 
       <div><label>Thuốc liên quan</label><input type="text" id="ct_ThuocLienQuan" list="dl_thuoc" autocomplete="off"><datalist id="dl_thuoc"></datalist></div>
 
@@ -472,6 +472,7 @@ google.script.run.withSuccessHandler(function(dm){
   multiInit('ct_LoaiCanThiep', '-- Thêm loại --');
   fillSel('ct_PhanLoaiCanThiep', dm.phanLoai, true);
   fillSel('ct_LoaiThongTinThuoc', dm.ttThuoc, true);
+  multiInit('ct_LoaiThongTinThuoc', '-- Thêm loại --');
   var p=document.getElementById('ct_duocsiPick');
   dm.duocsi.forEach(function(d){ var o=document.createElement('option'); o.value=d.ma; o.textContent=d.ten; p.appendChild(o); });
   p.onchange=addCT;
@@ -621,8 +622,9 @@ function suaCT(id){
   chosenCT=chonDS(r.MaNS); renderCT();
   setSel('ct_LoaiCongViec', r.LoaiCongViec); updateCTFields();
   ['TenNVYT','TenBN','MaBN','ThuocLienQuan','NoiDungChiTiet'].forEach(function(k){ document.getElementById('ct_'+k).value=r[k]||''; });
-  ['Khoa','PhanLoaiCanThiep','KetQuaCanThiep','LoaiThongTinThuoc'].forEach(function(k){ setSel('ct_'+k, r[k]); });
+  ['Khoa','PhanLoaiCanThiep','KetQuaCanThiep'].forEach(function(k){ setSel('ct_'+k, r[k]); });
   multiSet('ct_LoaiCanThiep', r.LoaiCanThiep);
+  multiSet('ct_LoaiThongTinThuoc', r.LoaiThongTinThuoc);
   document.getElementById('ct_editTxt').innerHTML='Đang sửa bản ghi <b>'+esc(r.ID)+'</b> ngày '+r.Ngay+' — sửa xong bấm <b>Cập nhật</b>.';
   document.getElementById('ct_editbar').classList.add('on');
   document.getElementById('ct_saveBtn').textContent='Cập nhật';
@@ -1098,19 +1100,19 @@ function saveCT(){
     if(!val('ct_TenNVYT'))return err(m,'Với "Can thiệp DLS" cần nhập Tên nhân viên y tế');
     if(!val('ct_MaBN'))return err(m,'Với "Can thiệp DLS" cần nhập Mã bệnh nhân');
   }
-  if(isTT && !val('ct_LoaiThongTinThuoc'))return err(m,'Cần chọn Loại thông tin thuốc');
+  if(isTT && !multiVal('ct_LoaiThongTinThuoc'))return err(m,'Cần chọn Loại thông tin thuốc');
 
   var form={ Ngay:val('ct_Ngay'), MaNS:chosenCT.map(function(d){return d.ma;}), LoaiCongViec:lcv,
     Khoa:val('ct_Khoa'), TenNVYT:val('ct_TenNVYT'), TenBN:val('ct_TenBN'), MaBN:val('ct_MaBN'),
     ThuocLienQuan:val('ct_ThuocLienQuan'), LoaiCanThiep:multiVal('ct_LoaiCanThiep'),
-    PhanLoaiCanThiep:(lcv==='Can thiệp DLS'?val('ct_PhanLoaiCanThiep'):''), LoaiThongTinThuoc:val('ct_LoaiThongTinThuoc'),
+    PhanLoaiCanThiep:(lcv==='Can thiệp DLS'?val('ct_PhanLoaiCanThiep'):''), LoaiThongTinThuoc:multiVal('ct_LoaiThongTinThuoc'),
     NoiDungChiTiet:val('ct_NoiDungChiTiet'), KetQuaCanThiep:val('ct_KetQuaCanThiep') };
   var btn=document.getElementById('ct_saveBtn'), nhan=btn.textContent; btn.disabled=true; btn.textContent='Đang lưu...';
   var r=google.script.run.withSuccessHandler(function(res){ btn.disabled=false; btn.textContent=nhan; res.ok?ok(m,res.msg):err(m,res.msg); if(res.ok){ resetCT(true); document.getElementById('ct_thang').value=form.Ngay.slice(0,7); loadCTList(); } })
     .withFailureHandler(function(e){ btn.disabled=false; btn.textContent=nhan; err(m,'Lỗi: '+e.message); });
   if(ctSua) r.sd_suaCanThiep(ctSua.ID, ctSua.nguon, form); else r.luuCanThiep(form);
 }
-function resetCT(keep){ ['ct_TenBN','ct_MaBN','ct_TenNVYT','ct_ThuocLienQuan','ct_NoiDungChiTiet'].forEach(function(i){document.getElementById(i).value='';}); ['ct_LoaiCongViec','ct_Khoa','ct_KetQuaCanThiep','ct_LoaiCanThiep','ct_PhanLoaiCanThiep','ct_LoaiThongTinThuoc'].forEach(function(i){document.getElementById(i).value='';}); multiSet('ct_LoaiCanThiep',''); chosenCT=[]; renderCT(); updateCTFields(); ctThoatSua(); if(!keep){var m=document.getElementById('ct_msg');m.className='msg';} }
+function resetCT(keep){ ['ct_TenBN','ct_MaBN','ct_TenNVYT','ct_ThuocLienQuan','ct_NoiDungChiTiet'].forEach(function(i){document.getElementById(i).value='';}); ['ct_LoaiCongViec','ct_Khoa','ct_KetQuaCanThiep','ct_LoaiCanThiep','ct_PhanLoaiCanThiep','ct_LoaiThongTinThuoc'].forEach(function(i){document.getElementById(i).value='';}); multiSet('ct_LoaiCanThiep',''); multiSet('ct_LoaiThongTinThuoc',''); chosenCT=[]; renderCT(); updateCTFields(); ctThoatSua(); if(!keep){var m=document.getElementById('ct_msg');m.className='msg';} }
 
 // ---- Màn 2 ----
 function saveHD(){
