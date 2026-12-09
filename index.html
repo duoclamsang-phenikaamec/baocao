@@ -549,7 +549,7 @@ function multiInit(id, nhan){
   if(s.options[0]) s.options[0].textContent=nhan;
   s.onchange=function(){ multiThem(id, s.value); s.value=''; };
 }
-function multiToiDa(id){ return (id==='ct_LoaiCanThiep' && val('ct_LoaiCongViec')!=='Can thiệp DLS') ? 1 : 0; }   // Hội chẩn: 1 loại
+function multiToiDa(id){ return 0; }   // không giới hạn số loại (cả Can thiệp & Hội chẩn)
 function laKhoaDuoc(v){ return String(v).normalize('NFC').toLowerCase()==='khoa dược'; }
 function multiThem(id, v){
   if(!v || MULTI[id].indexOf(v)>=0) return;
@@ -1073,8 +1073,7 @@ function updateCTFields(){
   // dấu bắt buộc
   star('lbl_ct_LoaiCanThiep', isCT);
   // Can thiệp DLS: chọn nhiều loại; Hội chẩn: chỉ 1 loại
-  document.getElementById('ct_LoaiCanThiep_goi').textContent = (lcv==='Can thiệp DLS') ? '(chọn nhiều)' : '';
-  if(MULTI.ct_LoaiCanThiep && lcv!=='Can thiệp DLS' && MULTI.ct_LoaiCanThiep.length>1){ MULTI.ct_LoaiCanThiep=MULTI.ct_LoaiCanThiep.slice(0,1); multiVe('ct_LoaiCanThiep'); }
+  document.getElementById('ct_LoaiCanThiep_goi').textContent = '(chọn nhiều)';
   star('lbl_ct_KetQuaCanThiep', isCT);
   star('lbl_ct_LoaiThongTinThuoc', isTT);
   star('lbl_ct_NoiDungChiTiet', isCT); // nội dung bắt buộc khi CT/Hội chẩn
