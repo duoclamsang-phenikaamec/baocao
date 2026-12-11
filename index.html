@@ -215,7 +215,7 @@
         <div class="chips" id="hd_chips" style="margin:8px 0 0"></div>
       </div>
       <div><label>Loại công việc <span class="req">*</span></label><select id="hd_LoaiCongViec"></select></div>
-      <div><label>Khoa <span class="req">*</span> <span style="color:#8c959f">(chọn nhiều)</span></label><select id="hd_Khoa"></select><div class="chips" id="hd_Khoa_chips" style="margin:8px 0 0"></div></div>
+      <div><label>Khoa <span class="req" id="hd_KhoaSao">*</span> <span style="color:#8c959f">(chọn nhiều)</span></label><select id="hd_Khoa"></select><div class="chips" id="hd_Khoa_chips" style="margin:8px 0 0"></div></div>
       <div><label>Giờ bắt đầu</label><input type="time" id="hd_BatDau"></div>
       <div><label>Thời gian (giờ)</label><input type="number" id="hd_ThoiGian" step="0.25" min="0" placeholder="VD: 1.5"></div>
       <div class="full"><label>Chi tiết công việc</label><textarea id="hd_ChiTietCongViec" rows="2"></textarea></div>
@@ -481,6 +481,7 @@ google.script.run.withSuccessHandler(function(dm){
   // Màn 2
   var loaiHD = (dm.loaiCV||[]).filter(function(x){ return ['Can thiệp DLS','Hội chẩn DLS','Thông tin thuốc'].indexOf(x)<0; });
   fillSel('hd_LoaiCongViec', loaiHD, true);
+  document.getElementById('hd_LoaiCongViec').onchange=hdCapNhatKhoa;
   var hp=document.getElementById('hd_duocsiPick');
   dm.duocsi.forEach(function(d){ var o=document.createElement('option'); o.value=d.ma; o.textContent=d.ten; hp.appendChild(o); });
   hp.onchange=addHD;
@@ -659,7 +660,7 @@ function suaHD(id){
   document.getElementById('hd_Ngay').value=r.Ngay;
   chosenHD=chonDS(r.MaNS); renderHD();
   setSel('hd_LoaiCongViec', r.LoaiCongViec);
-  multiSet('hd_Khoa', r.Khoa);
+  multiSet('hd_Khoa', r.Khoa); hdCapNhatKhoa();
   ['BatDau','ThoiGian','ChiTietCongViec'].forEach(function(k){ document.getElementById('hd_'+k).value=r[k]||''; });
   document.getElementById('hd_editTxt').innerHTML='Đang sửa bản ghi <b>'+esc(r.ID)+'</b> ngày '+r.Ngay+' — sửa xong bấm <b>Cập nhật</b>.';
   document.getElementById('hd_editbar').classList.add('on');
@@ -1119,7 +1120,7 @@ function saveHD(){
   if(!val('hd_Ngay'))return err(m,'Vui lòng chọn Ngày');
   if(chosenHD.length===0)return err(m,'Vui lòng chọn ít nhất 1 Dược sĩ');
   if(!val('hd_LoaiCongViec'))return err(m,'Vui lòng chọn Loại công việc');
-  if(!multiVal('hd_Khoa'))return err(m,'Vui lòng chọn Khoa (chọn "Khoa Dược" nếu làm tại khoa — sẽ không tính giờ đi khoa)');
+  if(!multiVal('hd_Khoa') && !hdKhongCanKhoa())return err(m,'Vui lòng chọn Khoa (chọn "Khoa Dược" nếu làm tại khoa — sẽ không tính giờ đi khoa)');
   var form={ Ngay:val('hd_Ngay'), MaNS:chosenHD.map(function(d){return d.ma;}).join(', '), LoaiCongViec:val('hd_LoaiCongViec'),
     Khoa:multiVal('hd_Khoa'), BatDau:val('hd_BatDau'), ThoiGian:val('hd_ThoiGian'), ChiTietCongViec:val('hd_ChiTietCongViec') };
   var btn=document.getElementById('hd_saveBtn'), nhan=btn.textContent; btn.disabled=true; btn.textContent='Đang lưu...';
@@ -1127,7 +1128,14 @@ function saveHD(){
     .withFailureHandler(function(e){ btn.disabled=false; btn.textContent=nhan; err(m,'Lỗi: '+e.message); });
   if(hdSua) r.sd_suaHoatDong(hdSua.ID, form); else r.luuHoatDong(form);
 }
-function resetHD(keep){ ['hd_BatDau','hd_ThoiGian','hd_ChiTietCongViec'].forEach(function(i){document.getElementById(i).value='';}); ['hd_LoaiCongViec','hd_Khoa'].forEach(function(i){document.getElementById(i).value='';}); multiSet('hd_Khoa',''); chosenHD=[]; renderHD(); hdThoatSua(); if(!keep){var m=document.getElementById('hd_msg');m.className='msg';} }
+// Pha chế / Tư vấn DLS ngoại trú: không bắt buộc Khoa (danh sách đặt ở LOAI_HD_KHONG_KHOA trong Code.gs)
+function hdKhongCanKhoa(){
+  var ds=(DM&&DM.loaiHDKhongKhoa)||['Pha chế/Hỗ trợ pha chế','Tư vấn DLS ngoại trú'];
+  var k=String(val('hd_LoaiCongViec')||'').trim().normalize('NFC').toLowerCase();
+  return !!k && ds.some(function(x){ return String(x).normalize('NFC').toLowerCase()===k; });
+}
+function hdCapNhatKhoa(){ document.getElementById('hd_KhoaSao').style.display = hdKhongCanKhoa() ? 'none' : ''; }
+function resetHD(keep){ ['hd_BatDau','hd_ThoiGian','hd_ChiTietCongViec'].forEach(function(i){document.getElementById(i).value='';}); ['hd_LoaiCongViec','hd_Khoa'].forEach(function(i){document.getElementById(i).value='';}); multiSet('hd_Khoa',''); hdCapNhatKhoa(); chosenHD=[]; renderHD(); hdThoatSua(); if(!keep){var m=document.getElementById('hd_msg');m.className='msg';} }
 
 // ---- Màn Rà đơn ngoại trú (bảng nhập kiểu Google Sheet) ----
 var RD_DRP=[], RD_CK=[];
@@ -1271,11 +1279,11 @@ function oDon(s){
 function renderBaoCao(rows){
   var area=document.getElementById('bc_area');
   if(!rows||!rows.length){ area.innerHTML='<p style="color:#656d76">Không có dữ liệu.</p>'; return; }
-  var html='<table><thead><tr><th>Tên dược sĩ</th><th class="num" title="Can thiệp + Hội chẩn + Thông tin thuốc">Tổng CT/HC/TT</th><th class="num">Giờ đi khoa</th><th class="num">Giờ làm</th><th class="num">Tỷ lệ đi khoa</th><th class="num">Lượt BN</th><th class="num">Tỷ lệ can thiệp</th><th class="num">Số DRP</th><th class="num">Số đơn</th><th class="num">Tỷ lệ DRP</th><th class="num">Hủy thuốc</th><th class="num" title="% vấn đề phát hiện / số BN đã rà soát (tính cho dược sĩ rà soát)">Rà soát chéo</th></tr></thead><tbody>';
+  var html='<table><thead><tr><th>Tên dược sĩ</th><th class="num" title="Can thiệp + Hội chẩn + Thông tin thuốc">Tổng CT/HC/TT</th><th class="num">Giờ đi khoa</th><th class="num" title="Giờ làm theo chấm công (T2–T6) trừ giờ Pha chế/Hỗ trợ pha chế và Tư vấn DLS ngoại trú">Giờ làm</th><th class="num">Tỷ lệ đi khoa</th><th class="num">Lượt BN</th><th class="num">Tỷ lệ can thiệp</th><th class="num">Số DRP</th><th class="num">Số đơn</th><th class="num">Tỷ lệ DRP</th><th class="num">Hủy thuốc</th><th class="num" title="% vấn đề phát hiện / số BN đã rà soát (tính cho dược sĩ rà soát)">Rà soát chéo</th></tr></thead><tbody>';
   var t={ct:0,hc:0,tt:0,tong:0,gio:0,giolam:0,luot:0,drp:0,drpCoDon:0,don:0,huy:0,rscBN:0,rscVD:0};
   var ckDaCong={};   // mỗi chuyên khoa chỉ cộng số đơn 1 lần ở dòng TỔNG (kể cả khi 2 DS cùng rà)
   rows.forEach(function(s){
-    html+='<tr><td style="white-space:nowrap">'+esc(s.ten)+'</td><td class="num"><b>'+s.tong+'</b></td><td class="num">'+s.gioDiKhoa+'</td><td class="num">'+s.gioLam+'</td><td class="num">'+s.tyLe+'%</td><td class="num">'+s.soLuotBN+'</td><td class="num">'+s.tyLeCanThiep+'%</td><td class="num">'+s.soDRP+'</td>'+oDon(s)+'<td class="num">'+(s.soDonRa>0 ? s.tyLeDRP+'%' : '<span style="color:#8c959f">–</span>')+'</td><td class="num">'+(s.soHuy||0)+'</td>'+oRSC(s.rscSoVanDe,s.rscSoBN)+'</tr>';
+    html+='<tr><td style="white-space:nowrap">'+esc(s.ten)+'</td><td class="num"><b>'+s.tong+'</b></td><td class="num">'+s.gioDiKhoa+'</td><td class="num"'+(s.gioTru>0?' title="'+s.gioLamGoc+'h chấm công − '+s.gioTru+'h pha chế/tư vấn ngoại trú"':'')+'>'+s.gioLam+'</td><td class="num">'+s.tyLe+'%</td><td class="num">'+s.soLuotBN+'</td><td class="num">'+s.tyLeCanThiep+'%</td><td class="num">'+s.soDRP+'</td>'+oDon(s)+'<td class="num">'+(s.soDonRa>0 ? s.tyLeDRP+'%' : '<span style="color:#8c959f">–</span>')+'</td><td class="num">'+(s.soHuy||0)+'</td>'+oRSC(s.rscSoVanDe,s.rscSoBN)+'</tr>';
     t.ct+=s.canThiep; t.hc+=s.hoiChan; t.tt+=s.ttThuoc; t.tong+=s.tong; t.gio+=s.gioDiKhoa; t.giolam+=s.gioLam; t.luot+=s.soLuotBN; t.drp+=s.soDRP; if(s.soDonRa>0) t.drpCoDon+=s.soDRP; (s.ckDon||[]).forEach(function(c){ if(!ckDaCong[c.key]){ ckDaCong[c.key]=1; t.don+=c.don; } }); t.huy+=(s.soHuy||0); t.rscBN+=(s.rscSoBN||0); t.rscVD+=(s.rscSoVanDe||0);
   });
   var tyLeTong = t.giolam>0 ? Math.round(t.gio/t.giolam*1000)/10 : 0;
