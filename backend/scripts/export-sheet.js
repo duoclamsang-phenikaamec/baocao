@@ -9,7 +9,7 @@ if(!process.argv.includes('--apply'))throw Error('Explicit --apply is required t
 const names={records:'DLS_SQL_RECORDS',attendance:'DLS_SQL_ATTENDANCE',metrics:'DLS_SQL_METRICS',catalog:'DLS_SQL_CATALOG',assignments:'DLS_SQL_ASSIGNMENTS',criteria:'DLS_SQL_CRITERIA'};
 const columns={
  records:['id','kind','date','month','participants','data','version','deleted','createdAt','updatedAt','createdBy','updatedBy'],
- attendance:['id','pharmacist','date','value','version','updatedBy','updatedAt'],
+ attendance:['id','pharmacist','date','morningStatus','afternoonStatus','value','version','updatedBy','updatedAt'],
  metrics:['id','kind','month','code','value','version','updatedBy','updatedAt'],
  catalog:['id','type','code','label','active','version'],
  assignments:['id','type','pharmacist','code','active','version'],

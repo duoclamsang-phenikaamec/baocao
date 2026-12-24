@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { GoogleAuth } from 'google-auth-library';
+import {attendanceShifts,attendanceValue} from '../../../shared/attendance.js';
 
 const collections = ['records','attendance','metrics','catalog','assignments','criteria'];
 export const emptyState = () => Object.fromEntries(collections.map(k=>[k,{}]));
@@ -12,7 +13,7 @@ export class DomainError extends Error {
 export function apply(state, ops){
   for(const {collection,id,value} of ops){
     if(!collections.includes(collection)) throw new Error('Invalid collection');
-    if(value===null) delete state[collection][id]; else state[collection][id]=value;
+    if(value===null) delete state[collection][id]; else if(collection==='attendance'){const shifts=attendanceShifts(value);state[collection][id]={...value,...shifts,value:attendanceValue(shifts)};}else state[collection][id]=value;
   }
 }
 export class FileJournal {

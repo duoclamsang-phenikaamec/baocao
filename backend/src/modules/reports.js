@@ -1,4 +1,5 @@
 import {excludedActivity,statuses} from './domain.js';
+import {attendanceShifts,attendanceValue} from '../../../shared/attendance.js';
 export const percent=(n,d)=>d>0?Math.round(n/d*1000)/10:null;
 export const round=n=>Math.round(n*100)/100;
 export function dlsReport(state,month=''){
@@ -6,24 +7,27 @@ export function dlsReport(state,month=''){
   const assignments=Object.values(state.assignments).filter(x=>x.active!==false),metrics=Object.values(state.metrics).filter(x=>!month||x.month===month);
   const get=id=>{if(!rows.has(id))rows.set(id,{id,name:catalog.find(x=>x.type==='pharmacist'&&x.code===id)?.label||id,canThiep:0,hoiChan:0,ttThuoc:0,gioDiKhoa:0,gioLamGoc:0,gioTru:0,soNgayLam:0,soHuy:0,soDRP:0,soLuotBN:0,soDonRa:0,rscSoBN:0,rscSoVanDe:0,tuVan:0,ckDon:[]});return rows.get(id);};
   catalog.filter(c=>c.type==='pharmacist').forEach(c=>get(c.code));
-  const workedByMonth=new Map();
+  const workedByMonth=new Map(),consultationByDay=new Map(),consultationActivities=new Map();
   for(const a of Object.values(state.attendance)){
     if(month&&!a.date.startsWith(month))continue;
+    const shifts=attendanceShifts(a),value=attendanceValue(shifts),consultations=Object.values(shifts).filter(x=>x==='consultation').length;
+    if(consultations)consultationByDay.set(JSON.stringify([a.pharmacist,a.date]),consultations*4);
     const day=new Date(a.date+'T00:00:00Z').getUTCDay();if(day===0||day===6)continue;
-    const r=get(a.pharmacist);r.gioLamGoc+=a.value*8;r.soNgayLam+=a.value;
-    const key=JSON.stringify([a.pharmacist,a.date.slice(0,7)]);workedByMonth.set(key,(workedByMonth.get(key)||0)+a.value);
+    const r=get(a.pharmacist);r.gioLamGoc+=value*8;r.soNgayLam+=value;
+    const key=JSON.stringify([a.pharmacist,a.date.slice(0,7)]);workedByMonth.set(key,(workedByMonth.get(key)||0)+value);
   }
   for(const r of records){
     const d=r.data;
     for(const id of r.participants){const s=get(id);
       if(r.kind==='intervention'){if(d.workType==='Can thiệp DLS')s.canThiep++;else if(d.workType==='Hội chẩn DLS')s.hoiChan++;else if(d.workType.startsWith('Thông tin thuốc'))s.ttThuoc++;}
-      if(r.kind==='activity'){if(excludedActivity.includes(d.workType))s.gioTru+=d.hours;else if(!d.wards.includes('Khoa Dược')&&d.wards.length)s.gioDiKhoa+=d.hours;}
+      if(r.kind==='activity'){if(d.workType==='Tư vấn DLS ngoại trú'){const k=JSON.stringify([id,r.date]);consultationActivities.set(k,(consultationActivities.get(k)||0)+d.hours);}else if(excludedActivity.includes(d.workType))s.gioTru+=d.hours;else if(!d.wards.includes('Khoa Dược')&&d.wards.length)s.gioDiKhoa+=d.hours;}
       if(r.kind==='prescription')s.soDRP++;
       if(r.kind==='crossReview'){s.rscSoBN+=d.patientCount;s.rscSoVanDe+=d.issueCount;}
       if(r.kind==='counseling')s.tuVan++;
     }
     if(r.kind==='activity'&&['Huỷ thuốc','Hủy thuốc'].includes(d.workType)&&!d.wards.includes('Khoa Dược'))get(r.participants[0]).soHuy++;
   }
+  for(const [key,hours] of consultationActivities){const [id]=JSON.parse(key);get(id).gioTru+=Math.max(0,hours-(consultationByDay.get(key)||0));}
   for(const s of rows.values()){
     const a=assignments.filter(a=>a.pharmacist===s.id),wards=new Set(a.filter(x=>x.type==='ward').map(x=>x.code)),specialties=new Set(a.filter(x=>x.type==='specialty').map(x=>x.code));
     for(const m of metrics){if(m.kind==='patients'&&wards.has(m.code))s.soLuotBN+=m.value*(workedByMonth.get(JSON.stringify([s.id,m.month]))||0);if(m.kind==='prescriptions'&&specialties.has(m.code)){s.soDonRa+=m.value;s.ckDon.push({key:JSON.stringify([m.month,m.code]),code:m.code,don:m.value});}}

@@ -13,6 +13,8 @@ import {createAuth,createUser,makeUser,cleanUser,passwordHash,verifyPassword,adm
 import {recordOps,removeRecord,upsertCell,catalogOp,month,kinds,validCatalog,interventions,excludedActivity} from './modules/domain.js';
 import {dlsReport,checklistReport} from './modules/reports.js';
 import {excel,word,pdf} from './modules/exports.js';
+import {EditLeases} from './modules/edit-leases.js';
+import {canEditRecord,canEditMetric,canCreateRecord,recordKey,metricKey} from '../../shared/permissions.js';
 import {realtime} from './realtime/ws.js';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
@@ -35,6 +37,7 @@ export async function createServer(options={}){
     const items=[...interventions,...excludedActivity,'Huỷ thuốc'];
     await store.transact('setup',s=>({ops:items.filter(code=>!Object.values(s.catalog).some(c=>c.type==='workType'&&c.code===code)).map(code=>{const id=randomUUID();return {collection:'catalog',id,value:{id,type:'workType',code,label:code,active:true,version:1}};}),result:null}),{metadataOnly:true});
   }
+  const locks=new EditLeases(pool);
   const app=express();app.disable('x-powered-by');
   if(process.env.TRUST_PROXY==='true')app.set('trust proxy',1);
   const secure=process.env.SECURE_COOKIE==='true'||process.env.NODE_ENV==='production';
@@ -49,6 +52,10 @@ export async function createServer(options={}){
   api.post('/users',admin,async(req,res)=>{if(req.body.pharmacist){const {state}=await store.snapshot({metadataOnly:true});validCatalog(state,'pharmacist',req.body.pharmacist);}res.json(await createUser(db,req.body));});
   api.patch('/users/:id',admin,async(req,res)=>{if(!/^[a-f0-9-]{36}$/.test(req.params.id))throw new DomainError('Không tìm thấy tài khoản',404);const u=await db.findUser(req.params.id);if(!u)throw new DomainError('Không tìm thấy tài khoản',404);if(u.id===req.user.id&&req.body.enabled===false)throw new DomainError('Không thể vô hiệu hóa chính mình');const hash=req.body.password?passwordHash(req.body.password):undefined;await db.updateUser(u.id,{hash,enabled:req.body.enabled});if(hash||req.body.enabled===false)auth.revoke({userId:u.id});res.json({ok:true});});
   api.get('/audit',admin,async(req,res)=>res.json((await store.audit()).map(({id,at,actor,ops})=>({id,at,actor,changes:ops.map(o=>({collection:o.collection,id:o.id,operation:o.value?.deleted?'delete':o.value?.version>1?'update':'create'}))}))));
+  api.get('/edit-locks',async(req,res)=>res.json(await locks.list()));
+  api.post('/edit-locks',writer,async(req,res)=>{const o=req.body;if(!o||typeof o!=='object')throw new DomainError('Phiên chỉnh sửa không hợp lệ');const lease=await store.transact(req.user.id,async(s,client)=>{let key;if(o.type==='record'){const record=s.records[o.id];if(!record||record.deleted)throw new DomainError('Không tìm thấy bản ghi',404);if(!canEditRecord(req.user,record))throw new DomainError('Bạn không có quyền sửa bản ghi này',403);key=recordKey(record.id);}else if(o.type==='metric'&&['patients','prescriptions'].includes(o.kind)){const period=month(o.month),code=validCatalog(s,o.kind==='patients'?'ward':'specialty',o.code);if(!canEditMetric(req.user,o.kind,code,s.assignments))throw new DomainError('Bạn không được phân công khoa/chuyên khoa này',403);key=metricKey(o.kind,period,code);}else throw new DomainError('Phiên chỉnh sửa không hợp lệ');return {ops:[],result:await locks.acquire(key,req.user,client)};},o.type==='record'?{recordIds:[String(o.id)]}:{metadataOnly:true});await locks.changed().catch(()=>{});res.json(lease);});
+  api.put('/edit-locks',writer,async(req,res)=>res.json(await locks.renew(req.body.key,req.user,req.body.token)));
+  api.delete('/edit-locks',writer,async(req,res)=>res.json(await locks.release(req.body.key,req.user,req.body.token)));
   api.post('/records/:kind',writer,async(req,res)=>{
     const result=await store.transact(req.user.id,async(s,client)=>{
       const ret=recordOps(s,req.user,req.params.kind,req.body.rows);
@@ -56,13 +63,15 @@ export async function createServer(options={}){
         const m=await media.meta(id,client),old=s.records[r.id];
         if(!m||(!old?.data.results.some(x=>x.images.includes(id))&&m.owner_id!==req.user.id))throw new DomainError('Không tìm thấy ảnh thuộc phiên nhập');
       }
+      for(const input of req.body.rows)if(input.id)await locks.assert(recordKey(input.id),req.user,input.editToken,client);
       return ret;
-    },{recordIds:Array.isArray(req.body.rows)?req.body.rows.map(x=>x.id).filter(Boolean):[]});res.json(result);
+    },{recordIds:Array.isArray(req.body.rows)?req.body.rows.map(x=>x.id).filter(Boolean):[]});for(const input of req.body.rows)if(input.id)await locks.release(recordKey(input.id),req.user,input.editToken).catch(()=>{});res.json(result);
   });
-  api.delete('/records/:id',writer,async(req,res)=>res.json(await store.transact(req.user.id,s=>removeRecord(s,req.user,req.params.id,req.body.version),{recordIds:[req.params.id]})));
-  api.put('/cells/:kind',writer,async(req,res)=>res.json(await store.transact(req.user.id,s=>upsertCell(s,req.user,req.params.kind,req.body))));
+  api.delete('/records/:id',writer,async(req,res)=>{const key=recordKey(req.params.id),ret=await store.transact(req.user.id,async(s,client)=>{const result=removeRecord(s,req.user,req.params.id,req.body.version);await locks.assert(key,req.user,req.body.editToken,client);return result;},{recordIds:[req.params.id]});await locks.release(key,req.user,req.body.editToken).catch(()=>{});res.json(ret);});
+  api.put('/cells/:kind',writer,async(req,res)=>{const kind=req.params.kind,body=req.body,key=kind==='attendance'?null:metricKey(kind,body.month,body.code);const ret=await store.transact(req.user.id,async(s,client)=>{const result=upsertCell(s,req.user,kind,body);if(key)await locks.assert(key,req.user,body.editToken,client);return result;});if(key)await locks.release(key,req.user,body.editToken).catch(()=>{});res.json(ret);});
   api.post('/catalog/:collection',admin,async(req,res)=>res.json(await store.transact(req.user.id,s=>catalogOp(s,req.params.collection,req.body),{metadataOnly:true})));
   api.post('/media',writer,express.raw({type:['image/jpeg','image/png'],limit:'5mb'}),async(req,res)=>{
+    if(!canCreateRecord(req.user))throw new DomainError('Bạn không có quyền tải ảnh',403);
     const b=req.body;if(!Buffer.isBuffer(b)||b.length<12)throw new DomainError('Ảnh không hợp lệ');
     const jpg=b[0]===255&&b[1]===216&&b[2]===255,png=b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]));if(!jpg&&!png)throw new DomainError('Chỉ hỗ trợ JPEG và PNG');
     const id=randomUUID()+(jpg?'.jpg':'.png');await media.put(id,req.user.id,jpg?'image/jpeg':'image/png',b);res.json({id});
@@ -88,7 +97,7 @@ export async function createServer(options={}){
   app.use('/api',api);app.use('/api',(req,res)=>res.status(404).json({error:'API không tồn tại'}));
   const dist=path.join(root,'frontend','dist');app.use(express.static(dist,{maxAge:'1h'}));app.get(/.*/,(req,res)=>res.sendFile(path.join(dist,'index.html')));
   app.use((err,req,res,next)=>{if(res.headersSent)return next(err);if(!err.status||err.status>=500)console.error('Request failed:',err.name,err.code||'');res.status(err.status||500).json({error:err.status?err.message:'Lỗi hệ thống'});});
-  const server=http.createServer(app);const closeWs=realtime(server,auth,store,process.env.APP_ORIGIN);
+  const server=http.createServer(app);const closeWs=realtime(server,auth,store,locks,process.env.APP_ORIGIN);
   return {app,server,store,db,close:async()=>{closeWs();await new Promise(resolve=>server.close(resolve));await db.close();if(pool&&!options.pool)await pool.end();}};
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){

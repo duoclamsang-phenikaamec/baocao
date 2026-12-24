@@ -1,5 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {DomainError,compound} from '../db/store.js';
+import {attendanceStatuses,attendanceShifts,attendanceValue} from '../../../shared/attendance.js';
+import {canCreateRecord,canEditRecord,canEditAttendance,canEditMetric} from '../../../shared/permissions.js';
 export const kinds=['intervention','activity','crossReview','prescription','counseling','checklist'];
 export const catalogTypes=['pharmacist','ward','specialty','workType','interventionType','classification','drugInfo','outcome'];
 export const interventions=['Can thiệp DLS','Hội chẩn DLS','Thông tin thuốc','Thông tin thuốc ngoại trú'];
@@ -51,11 +53,13 @@ export function validateRecord(s,kind,o,old){
   return {kind,date:day,month:period,participants,data};
 }
 export function recordOps(s,user,kind,inputs){
+  if(!canCreateRecord(user))throw new DomainError('Bạn không có quyền ghi dữ liệu',403);
   if(!Array.isArray(inputs)||!inputs.length||inputs.length>500)throw new DomainError('Lô dữ liệu không hợp lệ');
   const now=new Date().toISOString(),records=[];
   for(const o of inputs){
     const id=o.id||randomUUID(),old=s.records[id];
     if(o.id&&(!old||old.kind!==kind||old.deleted))throw new DomainError('Không tìm thấy bản ghi',404);
+    if(old&&!canEditRecord(user,old)||user.role!=='admin'&&(!Array.isArray(o.participants)||!o.participants.includes(user.pharmacist)))throw new DomainError('Bạn chỉ được chỉnh sửa dữ liệu của mình',403);
     if(old&&o.version!==old.version)throw new DomainError('Bản ghi vừa được người khác thay đổi. Hãy tải lại trước khi sửa.',409);
     const row={...validateRecord(s,kind,o,old),id,version:(old?.version||0)+1,createdAt:old?.createdAt||now,createdBy:old?.createdBy||user.id,updatedAt:now,updatedBy:user.id};
     records.push(row);
@@ -64,14 +68,26 @@ export function recordOps(s,user,kind,inputs){
   return {ops:records.map(value=>({collection:'records',id:value.id,value})),result:records};
 }
 export function removeRecord(s,user,id,version){
-  const r=s.records[id];if(!r||r.deleted)throw new DomainError('Không tìm thấy bản ghi',404);if(r.version!==version)throw new DomainError('Bản ghi đã thay đổi',409);
+  const r=s.records[id];if(!r||r.deleted)throw new DomainError('Không tìm thấy bản ghi',404);if(!canEditRecord(user,r))throw new DomainError('Bạn chỉ được chỉnh sửa dữ liệu của mình',403);if(r.version!==version)throw new DomainError('Bản ghi đã thay đổi',409);
   const value={...r,deleted:true,version:r.version+1,updatedBy:user.id,updatedAt:new Date().toISOString()};
   return {ops:[{collection:'records',id,value}],result:{ok:true}};
 }
 export function upsertCell(s,user,kind,o){
   let collection,id,value;
-  if(kind==='attendance'){collection='attendance';const pharmacist=choice(s,'pharmacist',o.pharmacist),day=date(o.date);id=compound(pharmacist,day);value={pharmacist,date:day,value:num(o.value,1)};if(![0,.5,1].includes(value.value))throw new DomainError('Công không hợp lệ');}
-  else if(['patients','prescriptions'].includes(kind)){collection='metrics';const period=month(o.month),code=choice(s,kind==='patients'?'ward':'specialty',o.code);id=compound(kind,period,code);value={kind,month:period,code,value:num(o.value,100000000,true)};}
+  if(kind==='attendance'){
+    collection='attendance';const pharmacist=choice(s,'pharmacist',o.pharmacist),day=date(o.date);id=compound(pharmacist,day);if(!canEditAttendance(user,pharmacist))throw new DomainError('Bạn chỉ được chấm công của mình',403);
+    let shifts=attendanceShifts(s.attendance[id]);
+    if(o.shift!==undefined||o.status!==undefined){
+      if(!['morning','afternoon'].includes(o.shift)||!attendanceStatuses.includes(o.status))throw new DomainError('Ca hoặc trạng thái chấm công không hợp lệ');
+      shifts[o.shift==='morning'?'morningStatus':'afternoonStatus']=o.status;
+    }else{
+      const legacyValue=num(o.value,1);if(![0,.5,1].includes(legacyValue))throw new DomainError('Công không hợp lệ');
+      if(Object.values(shifts).includes('consultation'))throw new DomainError('Dữ liệu có ca tư vấn. Vui lòng tải lại giao diện chấm công.',409);
+      shifts=attendanceShifts({value:legacyValue});
+    }
+    value={pharmacist,date:day,...shifts,value:attendanceValue(shifts)};
+  }
+  else if(['patients','prescriptions'].includes(kind)){collection='metrics';const period=month(o.month),code=choice(s,kind==='patients'?'ward':'specialty',o.code);id=compound(kind,period,code);if(!canEditMetric(user,kind,code,s.assignments))throw new DomainError('Bạn không được phân công khoa/chuyên khoa này',403);value={kind,month:period,code,value:num(o.value,100000000,true)};}
   else throw new DomainError('Không hợp lệ');
   const old=s[collection][id];if((old?.version||0)!==o.version)throw new DomainError('Ô dữ liệu vừa bị thay đổi. Vui lòng tải lại.',409);
   value={...value,id,version:(old?.version||0)+1,updatedBy:user.id,updatedAt:new Date().toISOString()};return {ops:[{collection,id,value}],result:value};

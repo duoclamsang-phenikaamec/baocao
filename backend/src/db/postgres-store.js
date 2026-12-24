@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {emptyState,DomainError} from './store.js';
+import {attendanceShifts,attendanceValue} from '../../../shared/attendance.js';
 
 const schema='dls_private';
 const tableNames={records:'records',attendance:'attendance',metrics:'metrics',catalog:'catalog',criteria:'criteria',assignments:'assignments'};
@@ -26,7 +27,7 @@ async function readState(db,scope={}){
   for(const r of d.criteria)s.criteria[r.id]={id:r.id,code:r.code,title:r.title,group:r.group_name,hint:r.hint,note:r.note,allowNA:r.allow_na,star:r.star,active:r.active,version:r.version};
   for(const r of d.assignments)s.assignments[r.id]={id:r.id,type:r.category,pharmacist:r.pharmacist_code,code:r.department_code,active:r.active,version:r.version};
   for(const r of d.records)s.records[r.id]={id:r.id,kind:r.kind,date:parsedDay(r.business_date),month:r.period,participants:r.participants,data:r.data,version:r.version,deleted:r.deleted,createdAt:iso(r.created_at),updatedAt:iso(r.updated_at),createdBy:r.created_by,updatedBy:r.updated_by};
-  for(const r of d.attendance)s.attendance[r.id]={id:r.id,pharmacist:r.pharmacist_code,date:parsedDay(r.business_date),value:Number(r.value),version:r.version,updatedBy:r.updated_by,updatedAt:iso(r.updated_at)};
+  for(const r of d.attendance){const shifts=attendanceShifts({value:Number(r.value),morningStatus:r.morning_status,afternoonStatus:r.afternoon_status});s.attendance[r.id]={id:r.id,pharmacist:r.pharmacist_code,date:parsedDay(r.business_date),...shifts,value:attendanceValue(shifts),version:r.version,updatedBy:r.updated_by,updatedAt:iso(r.updated_at)};}
   for(const r of d.metrics)s.metrics[r.id]={id:r.id,kind:r.kind,month:r.period,code:r.department_code,value:r.value,version:r.version,updatedBy:r.updated_by,updatedAt:iso(r.updated_at)};
   return s;
 }
@@ -44,7 +45,9 @@ async function persist(db,{collection,id,value:v}){
       for(let i=0;i<v.participants.length;i++)await db.query('insert into dls_private.record_participants(record_id,pharmacist_code,position) values($1,$2,$3)',[id,v.participants[i],i]);
       break;
     }
-    case 'attendance':await db.query('insert into dls_private.attendance(id,pharmacist_code,business_date,value,version,updated_by,updated_at) values($1,$2,$3,$4,$5,$6,$7) on conflict(id) do update set value=excluded.value,version=excluded.version,updated_by=excluded.updated_by,updated_at=excluded.updated_at',[id,v.pharmacist,v.date,v.value,v.version,v.updatedBy,v.updatedAt]);break;
+    case 'attendance':{
+      const shifts=attendanceShifts(v);await db.query('insert into dls_private.attendance(id,pharmacist_code,business_date,value,version,updated_by,updated_at,morning_status,afternoon_status) values($1,$2,$3,$4,$5,$6,$7,$8,$9) on conflict(id) do update set value=excluded.value,version=excluded.version,updated_by=excluded.updated_by,updated_at=excluded.updated_at,morning_status=excluded.morning_status,afternoon_status=excluded.afternoon_status',[id,v.pharmacist,v.date,attendanceValue(shifts),v.version,v.updatedBy,v.updatedAt,shifts.morningStatus,shifts.afternoonStatus]);break;
+    }
     case 'metrics':await db.query('insert into dls_private.metrics(id,kind,period,department_code,value,version,updated_by,updated_at) values($1,$2,$3,$4,$5,$6,$7,$8) on conflict(id) do update set value=excluded.value,version=excluded.version,updated_by=excluded.updated_by,updated_at=excluded.updated_at',[id,v.kind,v.month,v.code,v.value,v.version,v.updatedBy,v.updatedAt]);break;
   }
 }
