@@ -31,10 +31,6 @@ services:
       - key: ADMIN_PASSWORD
         sync: false
       - key: GOOGLE_SHEET_SYNC_ENABLED
-        sync: false
-      - key: GOOGLE_EXPORT_SHEET_ID
-        sync: false
-      - key: GOOGLE_OUTPATIENT_SHEET_ID
-        sync: false
+        value: "true"
       - key: GOOGLE_SERVICE_ACCOUNT_JSON
         sync: false

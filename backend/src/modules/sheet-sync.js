@@ -6,13 +6,15 @@ const skipActors=new Set(['legacy-migration','legacy-import','setup','bootstrap-
 const codeOf=e=>String(e?.response?.status||e?.code||e?.name||'SHEET_SYNC_ERROR').replace(/[^A-Za-z0-9_]/g,'_').slice(0,80);
 const configError=code=>Object.assign(Error(code),{code});
 const lockId=237823015;
+const legacyMainId='1VSEtSGog0VTBZ_1ywukNQnCSFAhuDtA2-FqCwhqMTeU';
+const legacyOutpatientId='1J48CKXeitKqM-O-UIQ9O2s6IPnM3mqZGRz9tKnRQ_Js';
 export function sheetSyncConfig(env=process.env){
- const mainId=env.GOOGLE_EXPORT_SHEET_ID,credentials=!!(env.GOOGLE_SERVICE_ACCOUNT_JSON||env.GOOGLE_APPLICATION_CREDENTIALS),enabled=env.GOOGLE_SHEET_SYNC_ENABLED==='true';
+ const mainId=env.GOOGLE_EXPORT_SHEET_ID||legacyMainId,credentials=!!(env.GOOGLE_SERVICE_ACCOUNT_JSON||env.GOOGLE_APPLICATION_CREDENTIALS),enabled=env.GOOGLE_SHEET_SYNC_ENABLED==='true'||(!env.GOOGLE_SHEET_SYNC_ENABLED&&env.NODE_ENV==='production');
  const valid=id=>typeof id==='string'&&/^[\w-]{20,200}$/.test(id);
  if(!enabled)return {enabled:false,reason:'DISABLED'};
  if(!valid(mainId)||!credentials)return {enabled:false,reason:'CONFIG_REQUIRED'};
- const outpatientId=env.GOOGLE_OUTPATIENT_SHEET_ID||null;
- if(outpatientId&&!valid(outpatientId))return {enabled:false,reason:'OUTPATIENT_CONFIG_INVALID'};
+ const outpatientId=env.GOOGLE_OUTPATIENT_SHEET_ID||(mainId===legacyMainId?legacyOutpatientId:null);
+ if(outpatientId&&(!valid(outpatientId)||outpatientId===mainId))return {enabled:false,reason:'OUTPATIENT_CONFIG_INVALID'};
  return {enabled:true,mainId,outpatientId,targetKey:createHash('sha256').update(mainId+'|'+(outpatientId||'')).digest('hex')};
 }
 export async function ingestSheetEvents(client,targetKey){

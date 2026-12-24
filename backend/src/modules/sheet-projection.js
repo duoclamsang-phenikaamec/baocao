@@ -29,9 +29,18 @@ const catalogTabs={pharmacist:'DM_DUOCSI',ward:'DM_KHOA',specialty:'DM_CHUYENKHO
 const recordTabs={intervention:'CANTHIEP_DSLS',activity:'HOATDONG_DSLS',prescription:'RADON_NGOAITRU',counseling:'TUVAN_NGOAITRU',crossReview:'RASOAT_CHEO',checklist:'TUTRUC_PHIEU'};
 const part=v=>(v||[]).join(', '),list=v=>(v||[]).join('; '),val=v=>v??'';
 const stamp=v=>v?new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Ho_Chi_Minh',dateStyle:'short',timeStyle:'medium'}).format(new Date(v)).replace('T',' '):'';
+const isoWeek=day=>{
+ if(!day)return '';
+ const date=new Date(day+'T00:00:00Z');
+ if(!Number.isFinite(date.getTime()))return '';
+ date.setUTCDate(date.getUTCDate()+3-(date.getUTCDay()+6)%7);
+ const year=date.getUTCFullYear(),jan4=new Date(Date.UTC(year,0,4));
+ const week=1+Math.round(((date-jan4)/86400000-3+(jan4.getUTCDay()+6)%7)/7);
+ return year+'-W'+String(week).padStart(2,'0');
+};
 const shiftLabel={work:'Làm việc',consultation:'Tư vấn',off:'Nghỉ'};
 export const supportedCollections=new Set(['records','attendance','metrics','catalog','assignments','criteria']);
-export function projectJob(job,{archive=null,pharmacists={},mainId,outpatientId=mainId}){
+export function projectJob(job,{archive=null,pharmacists={},mainId,outpatientId=null}){
  const v=job.payload,source=archive?.sheet_name,raw=archive?.payload||[],prev=job.last_destination;
  if(!v)throw Object.assign(Error('Missing row payload'),{code:'UNSUPPORTED_HARD_DELETE'});
  let tab,values,key,remove=!!v.deleted,insert={},extra=[];
@@ -45,7 +54,7 @@ export function projectJob(job,{archive=null,pharmacists={},mainId,outpatientId=
   else if(v.kind==='activity')values={ID:id,MaNS:part(v.participants),Ngay:v.date,Khoa:list(d.wards),BatDau:d.start,ThoiGian:d.hours,LoaiCongViec:d.workType,ChiTietCongViec:d.detail};
   else if(v.kind==='prescription'){values={ID:id,ThangRaSoat:v.month,MaNS:part(v.participants),ChuyenKhoa:d.specialty,TenBS:d.doctor,TenBN:d.patientName,MaBN:d.patientCode,LoaiDRP:d.drp,ThuocLienQuan:d.drug,NoiDungChiTiet:d.detail,TLTK:d.reference};insert={NgayKeDon:d.legacySource?.prescriptionDate||''};}
   else if(v.kind==='counseling'){values={ID:id,Ngay:v.date,MaNS:part(v.participants),TenBN:d.patientName,MaBN:d.patientCode,NoiDung:d.detail,LoaiThongTinThuoc:d.drugInfo};insert={ThoiDiemNhap:stamp(v.createdAt)};}
-  else if(v.kind==='crossReview'){const details=(d.details||[]).map(x=>({TenBN:x.patientName||'',MaBN:x.patientCode||'',NoiDung:x.detail||''}));values={ID:id,Ngay:v.date,DS_RaSoat:v.participants?.[0]||'',DS_DuocRaSoat:d.reviewed,SoBN:d.patientCount,SoVanDe:d.issueCount,ChiTiet:details.map(x=>[x.TenBN,x.MaBN,x.NoiDung].filter(Boolean).join(' - ')).join('\n'),Khoa:d.ward,ChiTietJSON:JSON.stringify(details),DenNgay:d.endDate};insert={ThoiDiemNhap:stamp(v.createdAt)};}
+  else if(v.kind==='crossReview'){const details=(d.details||[]).map(x=>({TenBN:x.patientName||'',MaBN:x.patientCode||'',NoiDung:x.detail||''})).filter(x=>Object.values(x).some(Boolean));values={ID:id,Ngay:v.date,DS_RaSoat:v.participants?.[0]||'',DS_DuocRaSoat:d.reviewed,SoBN:d.patientCount,SoVanDe:d.issueCount,ChiTiet:details.map(x=>[x.TenBN,x.MaBN,x.NoiDung.replace(/\s*\n\s*/g,'; ')].filter(Boolean).join(' - ')).join('\n'),Khoa:d.ward,ChiTietJSON:JSON.stringify(details),Tuan:isoWeek(v.date),DenNgay:d.endDate};insert={ThoiDiemNhap:stamp(v.createdAt)};}
   else if(v.kind==='checklist'){
    const results=d.results||[],pass=results.filter(x=>x.status==='ĐẠT').length,fail=results.filter(x=>x.status==='KHÔNG ĐẠT').length,code=v.participants?.[0]||'';
    values={ma_phieu:id,ngay_kiem:v.date,thang:v.month,khoa:d.ward,ma_nguoi_giam_sat:code,nguoi_giam_sat:pharmacists[code]||code,dieu_duong:d.nurse,truong_khoa:d.departmentHead,truong_khoa_duoc:d.pharmacyHead,gio_bat_dau:d.start,gio_ket_thuc:d.end,so_dat:pass,so_khong_dat:fail,so_khong_ap_dung:results.length-pass-fail,ty_le_dat:pass+fail?Math.round(pass/(pass+fail)*1000)/10:'',nhan_xet:d.remarks,de_nghi:d.recommendations,trang_thai:'Hoàn thành'};

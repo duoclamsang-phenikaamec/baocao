@@ -58,3 +58,40 @@ test('durable checkpoint coalesces writes, catches up after failure and retries 
   assert.equal(sheetSyncConfig({GOOGLE_SHEET_SYNC_ENABLED:'true'}).enabled,false);
  }finally{await pool.end();}
 });
+
+test('production uses the existing legacy sheet destinations without fallback to the main file',()=>{
+ const config=sheetSyncConfig({NODE_ENV:'production',GOOGLE_SERVICE_ACCOUNT_JSON:'{}'});
+ assert.equal(config.enabled,true);
+ assert.equal(config.mainId,'1VSEtSGog0VTBZ_1ywukNQnCSFAhuDtA2-FqCwhqMTeU');
+ assert.equal(config.outpatientId,'1J48CKXeitKqM-O-UIQ9O2s6IPnM3mqZGRz9tKnRQ_Js');
+ assert.equal(sheetSyncConfig({NODE_ENV:'production'}).enabled,false);
+ assert.equal(sheetSyncConfig({NODE_ENV:'production',GOOGLE_SERVICE_ACCOUNT_JSON:'{}',GOOGLE_SHEET_SYNC_ENABLED:'false'}).enabled,false);
+ const custom=sheetSyncConfig({GOOGLE_SHEET_SYNC_ENABLED:'true',GOOGLE_SERVICE_ACCOUNT_JSON:'{}',GOOGLE_EXPORT_SHEET_ID:mainId});
+ assert.equal(custom.outpatientId,null);
+ assert.equal(sheetSyncConfig({GOOGLE_SHEET_SYNC_ENABLED:'true',GOOGLE_SERVICE_ACCOUNT_JSON:'{}',GOOGLE_EXPORT_SHEET_ID:mainId,GOOGLE_OUTPATIENT_SHEET_ID:mainId}).enabled,false);
+ const p=projectJob(job('records',{id:'x',kind:'intervention',data:{workType:'Thông tin thuốc ngoại trú'}}),{mainId});
+ assert.equal(p.destination.spreadsheetId,null);
+});
+
+test('all legacy record destinations preserve the tab names and cross-review weekly format',()=>{
+ const common={id:'record',date:'2027-01-01',month:'2027-01',participants:['DS1'],createdAt:'2027-01-01T00:00:00Z'};
+ for(const [kind,data,tab] of [
+  ['intervention',{workType:'Can thiệp DLS'},'CANTHIEP_DSLS'],
+  ['intervention',{workType:'Thông tin thuốc ngoại trú'},'TTTHUOC_NGOAITRU'],
+  ['activity',{},'HOATDONG_DSLS'],
+  ['prescription',{},'RADON_NGOAITRU'],
+  ['counseling',{},'TUVAN_NGOAITRU'],
+  ['crossReview',{},'RASOAT_CHEO'],
+  ['checklist',{results:[]},'TUTRUC_PHIEU']
+ ]){
+  const result=projectJob(job('records',{...common,kind,data}),settings);
+  assert.equal(result.destination.tab,tab);
+  assert.equal(result.destination.spreadsheetId,tab==='TTTHUOC_NGOAITRU'?outpatientId:mainId);
+  assert.doesNotThrow(()=>planTable(tab,[layouts[tab].headers],[result.commands[0]]));
+ }
+ const result=projectJob(job('records',{...common,kind:'crossReview',data:{endDate:'2027-01-03',details:[{patientName:'BN',patientCode:'001',detail:'Dòng 1\nDòng 2'},{}]}}),settings);
+ const row=result.commands[0].values;
+ assert.equal(row.Tuan,'2026-W53');assert.equal(row.DenNgay,'2027-01-03');
+ assert.equal(row.ChiTiet,'BN - 001 - Dòng 1; Dòng 2');
+ assert.deepEqual(JSON.parse(row.ChiTietJSON),[{TenBN:'BN',MaBN:'001',NoiDung:'Dòng 1\nDòng 2'}]);
+});
