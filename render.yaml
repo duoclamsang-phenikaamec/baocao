@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: baocao-dls-v2
+    runtime: node
+    branch: NDV-re-1
+    region: singapore
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run deploy:start
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_VERSION
+        value: 24.18.0
+      - key: NODE_ENV
+        value: production
+      - key: DATA_PROVIDER
+        value: postgres
+      - key: HOST
+        value: 0.0.0.0
+      - key: TRUST_PROXY
+        value: "true"
+      - key: SECURE_COOKIE
+        value: "true"
+      - key: DATABASE_URL
+        sync: false
+      - key: ADMIN_USERNAME
+        value: admin
+      - key: ADMIN_NAME
+        value: Quản trị viên
+      - key: ADMIN_PASSWORD
+        sync: false

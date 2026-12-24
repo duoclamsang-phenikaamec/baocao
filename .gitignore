@@ -1,0 +1,9 @@
+node_modules/
+frontend/dist/
+data/
+backups/
+.env
+*.sqlite*
+*.log
+credentials*.json
+service-account*.json
