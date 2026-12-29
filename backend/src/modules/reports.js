@@ -1,4 +1,5 @@
 import {excludedActivity,statuses} from './domain.js';
+import {checklistTotals} from '../../../shared/checklist-template.js';
 import {attendanceShifts,attendanceValue} from '../../../shared/attendance.js';
 export const percent=(n,d)=>d>0?Math.round(n/d*1000)/10:null;
 export const round=n=>Math.round(n*100)/100;
@@ -40,7 +41,7 @@ export function dlsReport(state,month=''){
   total.tyLe=percent(total.gioDiKhoa,total.gioLam);total.tyLeCanThiep=percent(total.tong,total.soLuotBN);total.tyLeDRP=percent(result.filter(r=>r.soDonRa>0).reduce((n,r)=>n+r.soDRP,0),total.soDonRa);total.rscTyLe=percent(total.rscSoVanDe,total.rscSoBN);
   return {rows:result,total};
 }
-export function checklistSummary(r){const d=r.data.results;const pass=d.filter(x=>x.status===statuses[0]).length,fail=d.filter(x=>x.status===statuses[1]).length,na=d.length-pass-fail;return {pass,fail,na,rate:percent(pass,pass+fail)};}
+export function checklistSummary(r){return checklistTotals(r.data.results);}
 export function checklistReport(state,month='',ward=''){
   const rows=Object.values(state.records).filter(r=>r.kind==='checklist'&&!r.deleted&&(!month||r.month===month)&&(!ward||r.data.ward===ward)).map(r=>({...r,summary:checklistSummary(r)})).sort((a,b)=>(a.summary.rate??999)-(b.summary.rate??999));
   const map=new Map();for(const r of rows)for(const c of r.data.results.filter(x=>x.status===statuses[1])){if(!map.has(c.id))map.set(c.id,{id:c.id,code:c.code,title:c.title,count:0,wards:[]});const x=map.get(c.id);x.count++;x.wards=[...new Set([...x.wards,r.data.ward])];}

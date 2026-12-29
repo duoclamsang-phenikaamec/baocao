@@ -12,7 +12,7 @@ import {FileMedia,PostgresMedia} from './db/media.js';
 import {createAuth,createUser,makeUser,cleanUser,passwordHash,verifyPassword,admin,writer} from './auth/session.js';
 import {recordOps,removeRecord,upsertCell,catalogOp,month,kinds,validCatalog,interventions,excludedActivity} from './modules/domain.js';
 import {dlsReport,checklistReport} from './modules/reports.js';
-import {excel,word,pdf} from './modules/exports.js';
+import {excel,word,pdf,checklistWord} from './modules/exports.js';
 import {EditLeases} from './modules/edit-leases.js';
 import {canEditRecord,canEditMetric,canCreateRecord,recordKey,metricKey} from '../../shared/permissions.js';
 import {realtime} from './realtime/ws.js';
@@ -80,7 +80,7 @@ export async function createServer(options={}){
     const id=randomUUID()+(jpg?'.jpg':'.png');await media.put(id,req.user.id,jpg?'image/jpeg':'image/png',b);res.json({id});
   });
   api.get('/media/:id',async(req,res)=>{const id=req.params.id;if(!validMediaId(id))throw new DomainError('Không tìm thấy',404);const m=await media.meta(id);if(!m)throw new DomainError('Không tìm thấy',404);if(m.owner_id!==req.user.id){const {state}=await store.snapshot();if(!attached(state,id))throw new DomainError('Không tìm thấy',404);}const file=await media.get(id);if(!file)throw new DomainError('Không tìm thấy',404);res.type(file.mime_type).send(file.content);});
-  api.use(async(req,res,next)=>{if(req.method==='GET'){const scope={};if(req.path==='/state')scope.metadataOnly=true;else if(req.path==='/exports/checklist.pdf'&&req.query.id)scope.recordIds=[String(req.query.id)];else if(req.query.month)scope.period=month(req.query.month);if(req.path==='/records'&&req.query.kind)scope.kind=String(req.query.kind);const {state,revision}=await store.snapshot(scope);req.state=state;req.revision=revision;}next();});
+  api.use(async(req,res,next)=>{if(req.method==='GET'){const scope={};if(req.path==='/state')scope.metadataOnly=true;else if(['/exports/checklist.pdf','/exports/checklist.docx'].includes(req.path)&&req.query.id)scope.recordIds=[String(req.query.id)];else if(req.query.month)scope.period=month(req.query.month);if(req.path==='/records'&&req.query.kind)scope.kind=String(req.query.kind);const {state,revision}=await store.snapshot(scope);req.state=state;req.revision=revision;}next();});
   api.get('/state',(req,res)=>res.json({mode,revision:req.revision,catalog:list(req.state,'catalog'),assignments:list(req.state,'assignments'),criteria:list(req.state,'criteria')}));
   api.get('/records',(req,res)=>{const {kind,month:period,pharmacist,search}=req.query;if(kind&&!kinds.includes(kind))throw new DomainError('Loại không hợp lệ');if(period)month(period);let rows=list(req.state,'records').filter(r=>!r.deleted&&(!kind||r.kind===kind)&&(!period||r.month===period)&&(!pharmacist||r.participants.includes(pharmacist)));if(search)rows=rows.filter(r=>JSON.stringify(r.data).toLowerCase().includes(String(search).toLowerCase()));res.json(rows.sort((a,b)=>(b.date||b.month).localeCompare(a.date||a.month)||b.updatedAt.localeCompare(a.updatedAt)));});
   api.get('/attendance',(req,res)=>res.json(list(req.state,'attendance').filter(x=>!req.query.month||x.date.startsWith(month(req.query.month)))));
@@ -88,7 +88,11 @@ export async function createServer(options={}){
   api.get('/reports/dls',(req,res)=>res.json(dlsReport(req.state,req.query.month?month(req.query.month):'')));
   api.get('/reports/checklist',(req,res)=>res.json(checklistReport(req.state,req.query.month?month(req.query.month):'',req.query.ward||'')));
   api.get('/exports/dls.xlsx',async(req,res)=>res.attachment('BaoCao_DLS.xlsx').send(await excel(req.state,req.query.month?month(req.query.month):'')));
-  api.get('/exports/checklist.docx',async(req,res)=>res.attachment('BaoCao_TuTruc.docx').send(await word(req.state,req.query.month?month(req.query.month):'',req.query.ward||'')));
+  api.get('/exports/checklist.docx',async(req,res)=>{
+    const id=req.query.id;
+    if(id){const r=req.state.records[id];if(!r||r.deleted||r.kind!=='checklist')throw new DomainError('Không tìm thấy phiếu',404);if(!r.data.templateVersion)throw new DomainError('Phiếu mẫu cũ chỉ hỗ trợ xuất PDF');return res.attachment('BangKiem_QuanLyThuoc.docx').send(await checklistWord(req.state,r));}
+    res.attachment('BaoCao_TuTruc.docx').send(await word(req.state,req.query.month?month(req.query.month):'',req.query.ward||''));
+  });
   api.get('/exports/checklist.pdf',async(req,res)=>{
     const {id,ward}=req.query,period=req.query.month?month(req.query.month):'';
     if(id&&(!req.state.records[id]||req.state.records[id].deleted||req.state.records[id].kind!=='checklist'))throw new DomainError('Không tìm thấy phiếu',404);

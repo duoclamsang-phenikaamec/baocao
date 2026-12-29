@@ -7,6 +7,7 @@ import {randomUUID} from 'node:crypto';
 import WebSocket from 'ws';
 import {createServer} from '../src/server.js';
 import {createUser} from '../src/auth/session.js';
+import {CHECKLIST_CRITERIA,CHECKLIST_VERSION} from '../../shared/checklist-template.js';
 import {compound} from '../src/db/store.js';
 import {postgresTestPool} from './pg-test-pool.js';
 const pass='Test-Only-Password-123';
@@ -78,10 +79,10 @@ for(const mode of ['demo','postgres'])test('10 users, realtime, persistence, con
  assert.equal((await req('/cells/attendance',{cookie:adminCookie,method:'PUT',body:{pharmacist:'DS2',date:'2027-01-01',shift:'morning',status:'work',version:0}})).status,200);
  const image=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+iP94AAAAASUVORK5CYII=','base64');
  const uploaded=await fetch(base+'/api/media',{method:'POST',headers:{Cookie:cookies[0],'Content-Type':'image/png'},body:image});assert.equal(uploaded.status,200);const mediaId=(await uploaded.json()).id;
- const check=(await write('checklist',[{...common,ward:'Khoa Nội',results:[{id:'tc1',status:'KHÔNG ĐẠT',note:'Test không đạt',images:[mediaId]}]}]))[0];
- assert.deepEqual(Buffer.from(await (await req('/media/'+mediaId,{cookie:cookies[1]})).arrayBuffer()),image);assert.equal((await req('/edit-locks',{cookie:cookies[1],method:'POST',body:{type:'record',id:check.id}})).status,403);
+ const check=(await write('checklist',[{...common,ward:'Khoa Nội',area:'Tủ trực',start:'08:00',end:'09:00',templateVersion:CHECKLIST_VERSION,results:CHECKLIST_CRITERIA.map((c,i)=>({id:c.id,status:i===0?'KHÔNG ĐẠT':i===1?'KAD':'ĐẠT',note:i===0?'Test không đạt':'',images:i===0?[mediaId]:[]}))}]))[0];
+ assert.equal(check.data.results.length,30);assert.equal(check.data.correctiveActions.length,1);assert.deepEqual(Buffer.from(await (await req('/media/'+mediaId,{cookie:cookies[1]})).arrayBuffer()),image);assert.equal((await req('/edit-locks',{cookie:cookies[1],method:'POST',body:{type:'record',id:check.id}})).status,403);
  const report=await (await req('/reports/dls?month=2026-12',{cookie:cookies[0]})).json();const s=report.rows.find(r=>r.id==='DS0');assert.equal(s.gioLam,7);assert.equal(s.gioDiKhoa,2);assert.equal(s.soLuotBN,100);assert.equal(s.rscTyLe,20);assert.equal(s.soDRP,1);assert.equal(report.total.soDonRa,200);const s1=report.rows.find(r=>r.id==='DS1');assert.equal(s1.gioLamGoc,4);assert.equal(s1.gioTru,0);assert.equal(s1.gioLam,4);
- for(const [url,signature] of [['/exports/dls.xlsx?month=2026-12','PK'],['/exports/checklist.docx?month=2026-12','PK'],['/exports/checklist.pdf?id='+check.id,'%PDF']]){const r=await req(url,{cookie:cookies[0]});assert.equal(r.status,200);const b=Buffer.from(await r.arrayBuffer());assert.ok(b.toString('ascii',0,signature.length)===signature,url);}
+ for(const [url,signature] of [['/exports/dls.xlsx?month=2026-12','PK'],['/exports/checklist.docx?month=2026-12','PK'],['/exports/checklist.pdf?id='+check.id,'%PDF'],['/exports/checklist.docx?id='+check.id,'PK']]){const r=await req(url,{cookie:cookies[0]});assert.equal(r.status,200);const b=Buffer.from(await r.arrayBuffer());assert.ok(b.toString('ascii',0,signature.length)===signature,url);}
  const viewer=await login('viewer');assert.equal((await req('/records',{cookie:viewer})).status,200);assert.equal((await req('/edit-locks',{cookie:viewer,method:'POST',body:{type:'record',id:first.id}})).status,403);assert.equal((await req('/records/activity',{cookie:viewer,method:'POST',body:{rows:[]}})).status,403);assert.equal((await req('/users',{cookie:cookies[0]})).status,403);assert.equal((await req('/records')).status,401);assert.equal((await req('/cells/attendance',{cookie:cookies[0],method:'PUT',body:cell,headers:{Origin:'https://example.org'}})).status,403);
  const count=Object.keys((await app.store.snapshot()).state.records).length;await app.close();app=await createServer({mode,dir,pool});const reopened=await app.store.snapshot();assert.equal(Object.keys(reopened.state.records).length,count);assert.equal(reopened.state.attendance[compound('DS1','2026-12-22')].morningStatus,'consultation');await new Promise(r=>app.server.listen(0,'127.0.0.1',r));
  }finally{for(const w of sockets)w.terminate();if(app)await app.close();if(pool)await pool.end();await fs.rm(dir,{recursive:true,force:true});}

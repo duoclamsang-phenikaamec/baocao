@@ -1,12 +1,13 @@
 import {randomUUID} from 'node:crypto';
 import {DomainError,compound} from '../db/store.js';
 import {attendanceStatuses,attendanceShifts,attendanceValue} from '../../../shared/attendance.js';
+import {CHECKLIST_VERSION,CHECKLIST_CRITERIA,CHECKLIST_STATUSES,LEGACY_CHECKLIST_STATUSES,isCurrentChecklist,correctiveRows} from '../../../shared/checklist-template.js';
 import {canCreateRecord,canEditRecord,canEditAttendance,canEditMetric} from '../../../shared/permissions.js';
 export const kinds=['intervention','activity','crossReview','prescription','counseling','checklist'];
 export const catalogTypes=['pharmacist','ward','specialty','workType','interventionType','classification','drugInfo','outcome'];
 export const interventions=['Can thiệp DLS','Hội chẩn DLS','Thông tin thuốc','Thông tin thuốc ngoại trú'];
 export const excludedActivity=['Pha chế/Hỗ trợ pha chế','Tư vấn DLS ngoại trú'];
-export const statuses=['ĐẠT','KHÔNG ĐẠT','KHÔNG ĐÁNH GIÁ ĐƯỢC'];
+export const statuses=LEGACY_CHECKLIST_STATUSES;
 export const str=(v,max=20000)=>{if(v==null)return '';if(typeof v!=='string'||v.length>max)throw new DomainError('Giá trị văn bản không hợp lệ');return v.trim();};
 export function required(v,label){if(!v)throw new DomainError('Vui lòng nhập '+label);return v;}
 export function date(v){if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v)||Number.isNaN(Date.parse(v))||new Date(v).toISOString().slice(0,10)!==v)throw new DomainError('Ngày không hợp lệ');return v;}
@@ -17,7 +18,7 @@ export function validCatalog(s,type,value){if(!Object.values(s.catalog).some(c=>
 function choice(s,type,v,optional=false){return optional&&!v?'':validCatalog(s,type,required(str(v,200),type));}
 function multi(s,type,v){return list(v).map(x=>validCatalog(s,type,x));}
 function names(o,keys){return Object.fromEntries(keys.map(k=>[k,str(o[k])]));}
-export function validateRecord(s,kind,o,old){
+export function validateRecord(s,kind,o,old,{legacyImport=false}={}){
   if(!kinds.includes(kind)||!o||typeof o!=='object')throw new DomainError('Loại bản ghi không hợp lệ');
   const day=kind==='prescription'?null:date(o.date);
   const period=kind==='prescription'?month(o.month):day.slice(0,7);
@@ -44,11 +45,31 @@ export function validateRecord(s,kind,o,old){
   }else if(kind==='counseling'){
     data={...names(o,['patientName','patientCode','detail']),drugInfo:choice(s,'drugInfo',o.drugInfo,true)};required(data.patientName||data.patientCode||data.detail,'thông tin tư vấn');
   }else{
+    const current=old?isCurrentChecklist(old.data):!legacyImport;
     data={ward:choice(s,'ward',o.ward),...names(o,['nurse','departmentHead','pharmacyHead','start','end','remarks','recommendations'])};
-    const criteria=old?.data?.results?.map(x=>({id:x.id,code:x.code,title:x.title,group:x.group,allowNA:x.allowNA,star:x.star,hint:x.hint,criterionNote:x.criterionNote}))||Object.values(s.criteria).filter(c=>c.active!==false).sort((a,b)=>a.code.localeCompare(b.code,undefined,{numeric:true}));
-    required(criteria.length,'danh mục tiêu chí');if(!Array.isArray(o.results)||o.results.length!==criteria.length||new Set(o.results.map(x=>x.id)).size!==criteria.length)throw new DomainError('Cần đánh giá đầy đủ các tiêu chí');
-    data.results=criteria.map(c=>{const r=o.results.find(x=>x.id===c.id);if(!r||!statuses.includes(r.status)||r.status===statuses[2]&&!c.allowNA)throw new DomainError('Kết quả tiêu chí không hợp lệ: '+c.code);const note=str(r.note);if(r.status!==statuses[0])required(note,'ghi chú tiêu chí '+c.code);
-      const images=list(r.images);if(images.length>12||images.some(i=>!/^[-a-f0-9]{36}\.(jpg|png)$/.test(i)))throw new DomainError('Ảnh không hợp lệ');return {...c,criterionNote:c.criterionNote??c.note,status:r.status,note,images};});
+    if(current){
+      if(o.templateVersion&&o.templateVersion!==CHECKLIST_VERSION)throw new DomainError('Phiên bản bảng kiểm đã thay đổi. Vui lòng làm mới trang.',409);
+      data.templateVersion=CHECKLIST_VERSION;data.area=required(str(o.area,2000),'khu vực/tủ được kiểm tra');
+      for(const k of ['start','end'])if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(data[k]))throw new DomainError('Vui lòng nhập giờ kiểm tra hợp lệ');
+      data.remarks='';data.recommendations='';
+    }
+    const criteria=current?(old?.data?.results?.map(x=>({id:x.id,code:x.code,title:x.title,group:x.group,reference:x.reference,allowNA:x.allowNA,star:x.star}))||CHECKLIST_CRITERIA):(old?old.data.results:Object.values(s.criteria).filter(x=>x.active!==false)).map(x=>({id:x.id,code:x.code,title:x.title,group:x.group,allowNA:x.allowNA,star:x.star,hint:x.hint,criterionNote:x.criterionNote}));
+    const validStatuses=current?CHECKLIST_STATUSES:statuses;
+    required(criteria.length,'danh mục tiêu chí');
+    if(!Array.isArray(o.results)||o.results.length!==criteria.length||new Set(o.results.map(x=>x.id)).size!==criteria.length)throw new DomainError('Cần đánh giá đầy đủ '+criteria.length+' tiêu chí');
+    data.results=criteria.map(c=>{
+      const r=o.results.find(x=>x.id===c.id);
+      if(!r||!validStatuses.includes(r.status)||r.status===validStatuses[2]&&!c.allowNA)throw new DomainError('Kết quả tiêu chí không hợp lệ: '+c.code);
+      const note=str(r.note);if(r.status===validStatuses[1]||!current&&r.status===validStatuses[2])required(note,'ghi chú tiêu chí '+c.code);
+      const images=list(r.images);if(images.length>12||images.some(i=>!/^[-a-f0-9]{36}\.(jpg|png)$/.test(i)))throw new DomainError('Ảnh không hợp lệ');
+      return {...c,criterionNote:c.criterionNote??c.note??'',status:r.status,note,images};
+    });
+    if(current){
+      const actions=o.correctiveActions??[];
+      if(!Array.isArray(actions)||actions.length>criteria.length||new Set(actions.map(a=>a?.criterionId)).size!==actions.length||actions.some(a=>!a||!data.results.some(c=>c.id===a.criterionId&&c.status===CHECKLIST_STATUSES[1])))throw new DomainError('Danh sách biện pháp khắc phục không hợp lệ');
+      data.correctiveActions=correctiveRows(data.results,actions).map(a=>({...a,measure:str(a.measure),responsible:str(a.responsible,500),deadline:a.deadline?date(a.deadline):''}));
+    }
+
   }
   return {kind,date:day,month:period,participants,data};
 }
