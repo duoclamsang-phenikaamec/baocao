@@ -17,6 +17,8 @@ import {EditLeases} from './modules/edit-leases.js';
 import {canEditRecord,canEditMetric,canCreateRecord,recordKey,metricKey} from '../../shared/permissions.js';
 import {realtime} from './realtime/ws.js';
 import {startSheetSync} from './modules/sheet-sync.js';
+import {ticketDatabase} from './db/ticket-db.js';
+import {Tickets} from './modules/tickets.js';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
 const validMediaId=id=>/^[-a-f0-9]{36}\.(jpg|png)$/.test(id);
@@ -39,6 +41,7 @@ export async function createServer(options={}){
     await store.transact('setup',s=>({ops:items.filter(code=>!Object.values(s.catalog).some(c=>c.type==='workType'&&c.code===code)).map(code=>{const id=randomUUID();return {collection:'catalog',id,value:{id,type:'workType',code,label:code,active:true,version:1}};}),result:null}),{metadataOnly:true});
   }
   const locks=new EditLeases(pool);
+  const ticketDb=ticketDatabase(pool,path.join(dir,'tickets.sqlite')),tickets=new Tickets(ticketDb,db);
   const sheetSync=startSheetSync(pool,store,options.sheetSyncEnv||process.env);
   const app=express();app.disable('x-powered-by');
   if(process.env.TRUST_PROXY==='true')app.set('trust proxy',1);
@@ -53,6 +56,15 @@ export async function createServer(options={}){
   api.get('/users',admin,async(req,res)=>res.json((await db.list()).map(cleanUser)));
   api.post('/users',admin,async(req,res)=>{if(req.body.pharmacist){const {state}=await store.snapshot({metadataOnly:true});validCatalog(state,'pharmacist',req.body.pharmacist);}res.json(await createUser(db,req.body));});
   api.patch('/users/:id',admin,async(req,res)=>{if(!/^[a-f0-9-]{36}$/.test(req.params.id))throw new DomainError('Không tìm thấy tài khoản',404);const u=await db.findUser(req.params.id);if(!u)throw new DomainError('Không tìm thấy tài khoản',404);if(u.id===req.user.id&&req.body.enabled===false)throw new DomainError('Không thể vô hiệu hóa chính mình');const hash=req.body.password?passwordHash(req.body.password):undefined;await db.updateUser(u.id,{hash,enabled:req.body.enabled});if(hash||req.body.enabled===false)auth.revoke({userId:u.id});res.json({ok:true});});
+  api.get('/tickets',async(req,res)=>res.json(await tickets.list(req.user)));
+  api.get('/tickets/inbox',async(req,res)=>res.json(await tickets.inbox(req.user)));
+  api.get('/tickets/agents',async(req,res)=>res.json(await tickets.agents(req.user)));
+  api.post('/tickets',async(req,res)=>res.status(201).json(await tickets.create(req.user,req.body)));
+  api.get('/tickets/:id',async(req,res)=>res.json(await tickets.detail(req.user,req.params.id)));
+  api.patch('/tickets/:id',async(req,res)=>res.json(await tickets.update(req.user,req.params.id,req.body)));
+  api.post('/tickets/:id/comments',async(req,res)=>res.status(201).json(await tickets.comment(req.user,req.params.id,req.body)));
+  api.post('/tickets/:id/attachments',express.raw({type:['image/jpeg','image/png'],limit:'5mb'}),async(req,res)=>res.status(201).json(await tickets.attachment(req.user,req.params.id,req.body,req.get('Content-Type'),req.query.name)));
+  api.get('/tickets/:id/attachments/:attachment',async(req,res)=>{const f=await tickets.file(req.user,req.params.id,req.params.attachment);res.type(f.mime_type).send(f.content);});
   api.get('/sheet-sync/status',admin,async(req,res)=>res.json(await sheetSync.status()));
   api.get('/audit',admin,async(req,res)=>res.json((await store.audit()).map(({id,at,actor,ops})=>({id,at,actor,changes:ops.map(o=>({collection:o.collection,id:o.id,operation:o.value?.deleted?'delete':o.value?.version>1?'update':'create'}))}))));
   api.get('/edit-locks',async(req,res)=>res.json(await locks.list()));
@@ -104,8 +116,8 @@ export async function createServer(options={}){
   app.use('/api',api);app.use('/api',(req,res)=>res.status(404).json({error:'API không tồn tại'}));
   const dist=path.join(root,'frontend','dist');app.use(express.static(dist,{maxAge:'1h'}));app.get(/.*/,(req,res)=>res.sendFile(path.join(dist,'index.html')));
   app.use((err,req,res,next)=>{if(res.headersSent)return next(err);if(!err.status||err.status>=500)console.error('Request failed:',err.name,err.code||'');res.status(err.status||500).json({error:err.status?err.message:'Lỗi hệ thống'});});
-  const server=http.createServer(app);const closeWs=realtime(server,auth,store,locks,process.env.APP_ORIGIN);
-  return {app,server,store,db,close:async()=>{closeWs();await sheetSync.stop();await new Promise(resolve=>server.close(resolve));await db.close();if(pool&&!options.pool)await pool.end();}};
+  const server=http.createServer(app);const closeWs=realtime(server,auth,store,locks,process.env.APP_ORIGIN,tickets);
+  return {app,server,store,db,close:async()=>{closeWs();await sheetSync.stop();await new Promise(resolve=>server.close(resolve));await ticketDb.close();await db.close();if(pool&&!options.pool)await pool.end();}};
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   const instance=await createServer();const port=Number(process.env.PORT||8080),host=process.env.HOST||(process.env.NODE_ENV==='production'?'0.0.0.0':'127.0.0.1');instance.server.listen(port,host,()=>console.log('DLS server listening on '+host+':'+port));for(const signal of ['SIGTERM','SIGINT'])process.on(signal,()=>instance.close().then(()=>process.exit(0)));

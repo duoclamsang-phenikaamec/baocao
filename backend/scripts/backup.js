@@ -21,6 +21,6 @@ if(mode==='postgres'){
 }else{
  if(!['demo','google'].includes(mode))throw Error('Invalid DATA_PROVIDER');
  const journal=mode==='google'?new GoogleJournal({sheetId:process.env.GOOGLE_SHEET_ID,credentials:process.env.GOOGLE_APPLICATION_CREDENTIALS,tab:process.env.GOOGLE_EVENT_TAB||'DLS_EVENTS'}):new FileJournal(path.join(dir,'demo.jsonl'));
- const s=new Store(journal);await s.init();fs.writeFileSync(path.join(target,'events.json'),JSON.stringify(s.events),{mode:0o600});const db=new DatabaseSync(path.join(dir,'accounts.sqlite'),{readOnly:true});await backup(db,path.join(target,'accounts.sqlite'));db.close();if(fs.existsSync(path.join(dir,'media')))fs.cpSync(path.join(dir,'media'),path.join(target,'media'),{recursive:true});
+ const s=new Store(journal);await s.init();fs.writeFileSync(path.join(target,'events.json'),JSON.stringify(s.events),{mode:0o600});const db=new DatabaseSync(path.join(dir,'accounts.sqlite'),{readOnly:true});await backup(db,path.join(target,'accounts.sqlite'));db.close();const ticketFile=path.join(dir,'tickets.sqlite');if(fs.existsSync(ticketFile)){const tickets=new DatabaseSync(ticketFile,{readOnly:true});try{await backup(tickets,path.join(target,'tickets.sqlite'));}finally{tickets.close();}}if(fs.existsSync(path.join(dir,'media')))fs.cpSync(path.join(dir,'media'),path.join(target,'media'),{recursive:true});
 }
 console.log(target);

@@ -4,7 +4,7 @@ import {DomainError} from '../db/store.js';
 export const cleanUser=u=>({id:u.id,username:u.username,name:u.name,pharmacist:u.pharmacist,role:u.role,enabled:!!u.enabled});
 const hashToken=t=>createHash('sha256').update(t).digest('hex');
 const asyncScrypt=promisify(scrypt);
-export function passwordHash(password){if(typeof password!=='string'||password.length<12||password.length>256)throw new DomainError('Mật khẩu cần 12–256 ký tự');const salt=randomBytes(16).toString('hex');return salt+':'+scryptSync(password,salt,64).toString('hex');}
+export function passwordHash(password){if(typeof password!=='string'||password.length<1||password.length>256)throw new DomainError('Mật khẩu không được để trống và tối đa 256 ký tự');const salt=randomBytes(16).toString('hex');return salt+':'+scryptSync(password,salt,64).toString('hex');}
 const dummy=passwordHash(randomBytes(24).toString('hex'));
 export async function verifyPassword(password,hash){
   if(typeof password!=='string'||password.length>256||typeof hash!=='string')return false;
